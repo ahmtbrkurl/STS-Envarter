@@ -23,6 +23,8 @@ import Faturalar from './pages/Faturalar.jsx';
 import Gunluk from './pages/Gunluk.jsx';
 import TalepFormu from './pages/TalepFormu.jsx';
 import GelenTalepler from './pages/GelenTalepler.jsx';
+import YonetimRaporu from './pages/YonetimRaporu.jsx';
+import IstekListesi from './pages/IstekListesi.jsx';
 import NetworkTable from './pages/NetworkTable.jsx';
 import { useLang } from './i18n.jsx';
 import SyncStatus from './components/SyncStatus.jsx';
@@ -75,6 +77,8 @@ export default function App() {
       <Route path="/ihtiyaclar" element={<Protected><Ihtiyaclar /></Protected>} />
       <Route path="/faturalar" element={<Protected><Faturalar /></Protected>} />
       <Route path="/gelen-talepler" element={<Protected><GelenTalepler /></Protected>} />
+      <Route path="/yonetim/rapor" element={<Protected><YonetimRaporu /></Protected>} />
+      <Route path="/yonetim/istekler" element={<Protected><IstekListesi /></Protected>} />
       <Route path="/ag-altyapisi/:table" element={<Protected><NetworkTable /></Protected>} />
       <Route path="/malzeme-giris-cikis" element={<Protected><MalzemeGirisCikis /></Protected>} />
       <Route path="/sayim" element={<Protected><Sayim /></Protected>} />

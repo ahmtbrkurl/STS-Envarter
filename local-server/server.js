@@ -194,6 +194,11 @@ app.post('/', async (req, res) => {
       if (!employee) return jsonOut(res, { error: 'Sifre hatali.' }, 401);
       return jsonOut(res, await helpers.createPersonelTalepleri(employee.AdSoyad, employee.Departman, data.items));
     }
+    // Yonetim Raporu (HTML) "IT'ye gonder" - APP_TOKEN degil, rapora ozel PIN'den
+    // turetilen anahtarla dogrulanir (bkz. helpers.yonetimIstekGonder). Herkese acik uc nokta.
+    if (action === 'yonetimIstekGonder') {
+      return jsonOut(res, await helpers.yonetimIstekGonder(data || {}));
+    }
 
     if (!checkAuth(token)) return jsonOut(res, { error: 'Yetkisiz erisim.' }, 401);
 
@@ -248,6 +253,14 @@ app.post('/', async (req, res) => {
         return jsonOut(res, await helpers.unlinkFatura(data.needIds, data.sarfIds));
       case 'createFaturalarFromGroups':
         return jsonOut(res, await helpers.createFaturalarFromGroups(data.groups));
+      case 'yonetimRaporKaydet':
+        return jsonOut(res, await helpers.yonetimRaporKaydet(data, user));
+      case 'yonetimRaporDurum':
+        return jsonOut(res, await helpers.yonetimRaporDurum(id, data.durum, user));
+      case 'yonetimIstekDurum':
+        return jsonOut(res, await helpers.yonetimIstekDurum(id, data.durum, data.sonuc, user));
+      case 'yonetimIstekDosyadanYukle':
+        return jsonOut(res, await helpers.yonetimIstekDosyadanYukle(data, user));
       case 'reddetPersonelTalep':
         return jsonOut(res, await helpers.updatePersonelTalepDurum(id, 'Reddedildi'));
       case 'onaylaPersonelTalep':

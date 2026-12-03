@@ -33,7 +33,9 @@ const SHEETS = {
   SARF_HAREKETLERI: 'SarfHareketleri',
   SARF_SIPARISLERI: 'SarfSiparisleri',
   FATURALAR: 'Faturalar',
-  PERSONEL_TALEPLERI: 'PersonelTalepleri'
+  PERSONEL_TALEPLERI: 'PersonelTalepleri',
+  YONETIM_RAPORLARI: 'YonetimRaporlari',
+  YONETIM_ISTEKLERI: 'YonetimIstekleri'
 };
 
 const ENVANTER_HEADERS = [
@@ -419,6 +421,10 @@ function doGet(e) {
         return jsonOut_(previewHRSync_());
       case 'personelTalepleri':
         return jsonOut_(getPersonelTalepleri_());
+      case 'yonetimRaporlari':
+        return jsonOut_(getYonetimRaporlari_());
+      case 'yonetimIstekleri':
+        return jsonOut_(getYonetimIstekleri_());
       case 'sarfMalzemeleri':
         return jsonOut_(getSarfMalzemeleri_());
       case 'sarfHareketleri':
@@ -454,11 +460,24 @@ function doPost(e) {
       if (!employee) return jsonOut_({ error: 'Sifre hatali.' }, 401);
       return jsonOut_(createPersonelTalepleri_(employee.AdSoyad, employee.Departman, body.data.items));
     }
+    // Yonetim Raporu (HTML) "IT'ye gonder" - APP_TOKEN degil, rapora ozel PIN'den
+    // turetilen anahtarla dogrulanir. Herkese acik uc nokta (bkz. yonetimIstekGonder_).
+    if (body.action === 'yonetimIstekGonder') {
+      return jsonOut_(yonetimIstekGonder_(body.data || {}));
+    }
     if (!checkAuth_(body.token)) {
       return jsonOut_({ error: 'Yetkisiz erisim.' }, 401);
     }
     const action = body.action;
     switch (action) {
+      case 'yonetimRaporKaydet':
+        return jsonOut_(yonetimRaporKaydet_(body.data, body.user));
+      case 'yonetimRaporDurum':
+        return jsonOut_(yonetimRaporDurum_(body.id, body.data.durum, body.user));
+      case 'yonetimIstekDurum':
+        return jsonOut_(yonetimIstekDurum_(body.id, body.data.durum, body.data.sonuc, body.user));
+      case 'yonetimIstekDosyadanYukle':
+        return jsonOut_(yonetimIstekDosyadanYukle_(body.data, body.user));
       case 'reddetPersonelTalep':
         return jsonOut_(updatePersonelTalepDurum_(body.id, 'Reddedildi'));
       case 'onaylaPersonelTalep':
@@ -1918,6 +1937,223 @@ function generateTalepSifresi_() {
   let s = '';
   for (let i = 0; i < 6; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
   return s;
+}
+
+
+// ============ YONETIM RAPORU (HTML) + YONETIM ISTEKLERI ============
+// local-server/helpers.js'deki yonetim* fonksiyonlariyla AYNI mantik. Yonetim,
+// PIN ile korunan HTML raporunu kendi bilgisayarinda acar, taslak hazirlar,
+// "IT'ye gonder" der; istekler BEKLIYOR olarak duser, IT onaylayana kadar
+// hicbir kayit degismez.
+const YONETIM_RAPOR_HEADERS = ['RaporID', 'AuthHash', 'OlusturmaTarihi', 'SonKullanma', 'Durum', 'Olusturan', 'Aciklama', 'HataliDeneme', 'SonGonderim', 'GonderimSayisi', 'Sifreli', 'Pin'];
+const YONETIM_ISTEK_HEADERS = ['ID', 'PaketID', 'PaketHash', 'RaporID', 'Gonderen', 'GonderimTarihi', 'PlanAy', 'Tur', 'IhtiyacID', 'PersonelAdi', 'Kategori', 'Adet', 'Oncelik', 'Aciklama', 'Not', 'Fiyat', 'ParaBirimi', 'KdvDurumu', 'Durum', 'IslemTarihi', 'Sonuc', 'Kaynak'];
+const YONETIM_TURLER = ['new', 'person', 'prio', 'change', 'cancel'];
+const YONETIM_LIMITS = { perHour: 5, perDay: 20, maxItems: 100, maxText: 500 };
+
+// Yonetim sheet'lerinde TUM hucreler duz metin: tarih/saat metni Date'e, "1" sayiya
+// donusmesin (hiz sinirinin saat karsilastirmasi metne dayanir).
+function ensureYonetimSheet_(name, headers) {
+  const sheet = ensureSheet_(ss_(), name, headers);
+  const cols = Math.max(sheet.getLastColumn(), headers.length);
+  sheet.getRange(1, 1, Math.max(sheet.getMaxRows(), 1000), cols).setNumberFormat('@');
+  return sheet;
+}
+function yonetimRows_(name) {
+  const sheet = ss_().getSheetByName(name);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const values = sheet.getDataRange().getValues();
+  const hdr = values[0];
+  return values.slice(1).filter(function(r) { return r.some(function(c) { return c !== '' && c !== null; }); }).map(function(r) {
+    const o = {};
+    hdr.forEach(function(h, i) { o[h] = r[i] instanceof Date ? Utilities.formatDate(r[i], Session.getScriptTimeZone(), 'yyyy-MM-dd HH:mm') : r[i]; });
+    return o;
+  });
+}
+function yonetimSafeCell_(v, max) {
+  let s = String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
+  const m = max || YONETIM_LIMITS.maxText;
+  if (s.length > m) s = s.slice(0, m);
+  if (/^[=+\-@]/.test(s)) s = ' ' + s;   // formul enjeksiyonu onlemi
+  return s;
+}
+function yonetimSha256_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(s), Utilities.Charset.UTF_8)
+    .map(function(b) { return ('0' + (b < 0 ? b + 256 : b).toString(16)).slice(-2); }).join('');
+}
+function yonetimMs_(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0;
+}
+function yonetimSetRowCell_(sheet, rowIdx, hdr, col, value) {
+  sheet.getRange(rowIdx, hdr.indexOf(col) + 1).setValue(value);
+}
+function yonetimFindRow_(sheet, idCol, id) {
+  const values = sheet.getDataRange().getValues();
+  const c = values[0].indexOf(idCol);
+  for (let i = 1; i < values.length; i++) if (String(values[i][c]) === String(id)) return { row: i + 1, hdr: values[0], vals: values[i] };
+  return null;
+}
+
+function yonetimRaporKaydet_(data, user) {
+  const raporId = yonetimSafeCell_(data.raporId, 40);
+  const authHash = String(data.authHash || '');
+  if (!/^RPR-[A-Z0-9]{6,20}$/.test(raporId)) throw new Error('Gecersiz rapor ID.');
+  if (!/^[a-f0-9]{64}$/.test(authHash)) throw new Error('Gecersiz dogrulama anahtari.');
+  const pin = data.pin ? String(data.pin) : '';   // panelde gosterilmek uzere saklanir (sifreli raporda)
+  if (pin && !/^\d{8}$/.test(pin)) throw new Error('Gecersiz PIN.');
+  const sheet = ensureYonetimSheet_(SHEETS.YONETIM_RAPORLARI, YONETIM_RAPOR_HEADERS);
+  if (yonetimFindRow_(sheet, 'RaporID', raporId)) throw new Error('Bu rapor ID zaten var.');
+  const headerRow = getEffectiveHeaders_(sheet, YONETIM_RAPOR_HEADERS);
+  const sonKullanma = yonetimSafeCell_(data.sonKullanma, 20);
+  const row = headerRow.map(function(h) {
+    if (h === 'RaporID') return raporId;
+    if (h === 'AuthHash') return authHash; // istemci SHA-256(auth) gonderir; auth/PIN sunucuya hic gelmez
+    if (h === 'OlusturmaTarihi') return nowStr_();
+    if (h === 'SonKullanma') return sonKullanma;
+    if (h === 'Durum') return 'Aktif';
+    if (h === 'Olusturan') return yonetimSafeCell_(user, 80);
+    if (h === 'Aciklama') return yonetimSafeCell_(data.aciklama, 200);
+    if (h === 'HataliDeneme' || h === 'GonderimSayisi') return '0';
+    if (h === 'Sifreli') return pin ? 'Evet' : 'Hayir';
+    if (h === 'Pin') return pin;
+    return '';
+  });
+  sheet.appendRow(row);
+  logAction_(user, 'Yonetim Raporu Olusturuldu', raporId + ' (son kullanma ' + sonKullanma + ')');
+  return { raporId: raporId };
+}
+
+function getYonetimRaporlari_() {
+  return yonetimRows_(SHEETS.YONETIM_RAPORLARI).map(function(r) { delete r.AuthHash; return r; }).reverse();
+}
+
+function yonetimRaporDurum_(raporId, durum, user) {
+  if (['Aktif', 'Iptal'].indexOf(durum) === -1) throw new Error('Gecersiz durum.');
+  const sheet = ss_().getSheetByName(SHEETS.YONETIM_RAPORLARI);
+  const f = sheet ? yonetimFindRow_(sheet, 'RaporID', raporId) : null;
+  if (!f) throw new Error('Rapor bulunamadi.');
+  yonetimSetRowCell_(sheet, f.row, f.hdr, 'Durum', durum);
+  logAction_(user, 'Yonetim Raporu ' + durum, raporId);
+  return { raporId: raporId, durum: durum };
+}
+
+function normalizeYonetimItems_(items) {
+  if (!Array.isArray(items) || !items.length) throw new Error('Gonderilecek islem yok.');
+  if (items.length > YONETIM_LIMITS.maxItems) throw new Error('En fazla ' + YONETIM_LIMITS.maxItems + ' islem gonderilebilir.');
+  return items.map(function(it) {
+    const tur = String(it.tur || '');
+    if (YONETIM_TURLER.indexOf(tur) === -1) throw new Error('Gecersiz islem turu.');
+    const ihtiyacId = yonetimSafeCell_(it.ihtiyacId, 20);
+    if (['prio', 'change', 'cancel'].indexOf(tur) !== -1 && !/^IHT-\d{1,6}$/.test(ihtiyacId)) throw new Error('Mevcut kalem icin gecerli ihtiyac ID gerekli.');
+    return {
+      Tur: tur, IhtiyacID: ihtiyacId, PersonelAdi: yonetimSafeCell_(it.personel, 120), Kategori: yonetimSafeCell_(it.kategori, 60),
+      Adet: Math.max(1, Math.min(999, parseInt(it.adet, 10) || 1)), Oncelik: ['Normal', 'Yuksek', 'Acil'].indexOf(it.oncelik) !== -1 ? it.oncelik : 'Normal',
+      Aciklama: yonetimSafeCell_(it.aciklama, 300), Not: yonetimSafeCell_(it.not, 500),
+      Fiyat: Math.max(0, Math.min(1e9, Math.round((Number(it.fiyat) || 0) * 100) / 100)) || '',
+      ParaBirimi: ['TRY', 'USD'].indexOf(it.paraBirimi) !== -1 ? it.paraBirimi : (Number(it.fiyat) ? 'TRY' : ''),
+      KdvDurumu: ['Haric', 'Dahil'].indexOf(it.kdv) !== -1 ? it.kdv : (Number(it.fiyat) ? 'Haric' : '')
+    };
+  });
+}
+
+function yonetimAppendPaket_(items, meta, kaynak) {
+  const sheet = ensureYonetimSheet_(SHEETS.YONETIM_ISTEKLERI, YONETIM_ISTEK_HEADERS);
+  const rows = yonetimRows_(SHEETS.YONETIM_ISTEKLERI);
+  let maxNum = 0;
+  rows.forEach(function(r) { const m = String(r.ID || '').match(/(\d+)$/); if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10)); });
+  const paketId = 'PKT-' + ('0000' + (maxNum + 1)).slice(-4);
+  const headerRow = getEffectiveHeaders_(sheet, YONETIM_ISTEK_HEADERS);
+  let n = maxNum + 1;
+  items.forEach(function(it) {
+    const id = 'YIS-' + ('0000' + (n++)).slice(-4);
+    sheet.appendRow(headerRow.map(function(h) {
+      if (h === 'ID') return id; if (h === 'PaketID') return paketId; if (h === 'PaketHash') return meta.hash;
+      if (h === 'RaporID') return meta.raporId; if (h === 'Gonderen') return meta.gonderen; if (h === 'GonderimTarihi') return nowStr_();
+      if (h === 'PlanAy') return meta.planAy; if (h === 'Durum') return 'Bekliyor'; if (h === 'Kaynak') return kaynak;
+      return it[h] !== undefined ? it[h] : '';
+    }));
+  });
+  return paketId;
+}
+
+// PUBLIC: yonetim raporundaki "IT'ye gonder". body.auth = PIN'den turetilen anahtar.
+function yonetimIstekGonder_(body) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const raporId = String(body.raporId || '');
+    const gonderen = yonetimSafeCell_(body.gonderen, 80);
+    if (!gonderen) throw new Error('Gonderen adi zorunlu.');
+    const GENERIC = 'Gonderim reddedildi.';
+    const rsheet = ss_().getSheetByName(SHEETS.YONETIM_RAPORLARI);
+    const f = rsheet ? yonetimFindRow_(rsheet, 'RaporID', raporId) : null;
+    if (!f) throw new Error(GENERIC);
+    const rapor = {};
+    f.hdr.forEach(function(h, i) { rapor[h] = f.vals[i] instanceof Date ? Utilities.formatDate(f.vals[i], Session.getScriptTimeZone(), 'yyyy-MM-dd') : f.vals[i]; });
+    if (rapor.Durum !== 'Aktif') throw new Error('Bu rapor iptal edildi. IT ile iletisime gecin.');
+    const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+    if (rapor.SonKullanma && today > String(rapor.SonKullanma).slice(0, 10)) throw new Error('Raporun suresi doldu. Yeni rapor isteyin.');
+    const okAuth = /^[a-f0-9]{64}$/.test(String(body.auth || '')) && yonetimSha256_(body.auth) === String(rapor.AuthHash);
+    if (!okAuth) {
+      // Kilitleme YOK (raporID dosyada acik; PIN'siz biri gercek yoneticiyi kilitleyebilirdi) - sadece sayilir.
+      yonetimSetRowCell_(rsheet, f.row, f.hdr, 'HataliDeneme', String((parseInt(rapor.HataliDeneme, 10) || 0) + 1));
+      throw new Error(GENERIC);
+    }
+    const items = normalizeYonetimItems_(body.items);
+    const planAy = yonetimSafeCell_(body.planAy, 40);
+    const hash = yonetimSha256_(JSON.stringify([planAy, items]));
+    const mine = yonetimRows_(SHEETS.YONETIM_ISTEKLERI).filter(function(r) { return r.RaporID === raporId; });
+    const dup = mine.filter(function(r) { return r.PaketHash === hash; })[0];
+    if (dup) return { paketId: dup.PaketID, count: 0, duplicate: true };
+    const now = Date.now();
+    const pk = {};
+    mine.forEach(function(r) { pk[r.PaketID] = yonetimMs_(r.GonderimTarihi); });
+    const times = Object.keys(pk).map(function(k) { return pk[k]; });
+    if (times.filter(function(t) { return now - t < 3600000; }).length >= YONETIM_LIMITS.perHour) throw new Error('Saatlik gonderim siniri doldu. Biraz sonra tekrar deneyin.');
+    if (times.filter(function(t) { return now - t < 86400000; }).length >= YONETIM_LIMITS.perDay) throw new Error('Gunluk gonderim siniri doldu.');
+    const paketId = yonetimAppendPaket_(items, { hash: hash, raporId: raporId, gonderen: gonderen, planAy: planAy }, 'Rapor');
+    yonetimSetRowCell_(rsheet, f.row, f.hdr, 'GonderimSayisi', String((parseInt(rapor.GonderimSayisi, 10) || 0) + 1));
+    yonetimSetRowCell_(rsheet, f.row, f.hdr, 'SonGonderim', nowStr_());
+    yonetimSetRowCell_(rsheet, f.row, f.hdr, 'HataliDeneme', '0');
+    logAction_('Yonetim (' + gonderen + ')', 'Yonetim Istegi Alindi', paketId + ' - ' + items.length + ' islem - ' + raporId);
+    return { paketId: paketId, count: items.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getYonetimIstekleri_() {
+  return yonetimRows_(SHEETS.YONETIM_ISTEKLERI).map(function(r) { delete r.PaketHash; return r; });
+}
+
+function yonetimIstekDurum_(id, durum, sonuc, user) {
+  if (['Bekliyor', 'Onaylandi', 'Reddedildi', 'Uyarili'].indexOf(durum) === -1) throw new Error('Gecersiz durum.');
+  const sheet = ss_().getSheetByName(SHEETS.YONETIM_ISTEKLERI);
+  const f = sheet ? yonetimFindRow_(sheet, 'ID', id) : null;
+  if (!f) throw new Error('Istek bulunamadi: ' + id);
+  yonetimSetRowCell_(sheet, f.row, f.hdr, 'Durum', durum);
+  yonetimSetRowCell_(sheet, f.row, f.hdr, 'IslemTarihi', nowStr_());
+  yonetimSetRowCell_(sheet, f.row, f.hdr, 'Sonuc', yonetimSafeCell_(sonuc, 300));
+  logAction_(user, 'Yonetim Istegi ' + durum, id + (sonuc ? ' - ' + yonetimSafeCell_(sonuc, 120) : ''));
+  return { id: id, durum: durum };
+}
+
+function yonetimIstekDosyadanYukle_(data, user) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const items = normalizeYonetimItems_(data.items);
+    const gonderen = yonetimSafeCell_(data.gonderen, 80) || 'Dosya';
+    const planAy = yonetimSafeCell_(data.planAy, 40);
+    const hash = yonetimSha256_(JSON.stringify([planAy, items]));
+    const dup = yonetimRows_(SHEETS.YONETIM_ISTEKLERI).filter(function(r) { return r.PaketHash === hash; })[0];
+    if (dup) return { paketId: dup.PaketID, count: 0, duplicate: true };
+    const paketId = yonetimAppendPaket_(items, { hash: hash, raporId: yonetimSafeCell_(data.raporId, 40), gonderen: gonderen, planAy: planAy }, 'Dosya');
+    logAction_(user, 'Yonetim Istegi Dosyadan Yuklendi', paketId + ' - ' + items.length + ' islem');
+    return { paketId: paketId, count: items.length };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ---- Personel Talepleri (Ekipman Talep Formu - genel/public erisimli) ----

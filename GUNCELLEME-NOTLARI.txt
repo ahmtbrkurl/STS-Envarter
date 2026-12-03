@@ -55,3 +55,29 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Odenmedi artik kirmizi; yeni durumlar: Iade, Iptal (Faturalar, Ihtiyac Listesi, Sarf).
 - Iptal/Iade/Teklif Fiyat "odenmemis tutar" Panel kartina dahil edilmez.
 - Apps Script: Code.gs'i yapistirip yeni surum yayinlayin.
+
+=== YONETIM MENUSU: HTML RAPOR + ISTEK LISTESI (2026-12-03) ===
+- Yeni menu "Yonetim": (1) Yonetim Raporu (HTML)  (2) Istek Listesi.
+- Yonetim Raporu (HTML): guncel verilerden (Calisanlar/Envanter/Ihtiyaclar/Faturalar) tek dosyalik rapor uretir. Her rapor icin
+  BENZERSIZ 8 haneli PIN uretilir; veri AES-GCM ile sifrelenir, PIN olmadan acilmaz.
+  Gecerlilik suresi (7-90 gun) ve rapor iptali (Yonetim Raporu sayfasindaki liste) vardir.
+- Rapordaki "IT'ye gonder": istekler Apps Script uzerinden YonetimIstekleri sayfasina BEKLIYOR olarak duser (hiz siniri: saatte 5, gunde 20 gonderim).
+  Internet yoksa JSON dosyasi iner; Istek Listesi > "Dosyadan yukle" ile alinir.
+- Istek Listesi: kalem bazinda Onayla/Reddet. Yeni siparis/Personel ekipmani -> yeni ihtiyac (Bekleniyor); Oncelik -> oncelik+plan ayi guncellenir;
+  Iptal -> ihtiyac iptal edilir; Degisiklik -> elle yapilir, "onayla" ile isaretlenir. Kayit guncel degilse (karsilandi/iptal) UYARI verir, degistirmez.
+- Yeni Google Sheet sekmeleri (YonetimRaporlari, YonetimIstekleri) ilk kullanimda otomatik olusur.
+- NOT: Yonetim Raporu'nu uretirken Apps Script Web App adresi (https://script.google.com/macros/s/.../exec) gerekir; yerel sunucu modunda
+  sayfadaki kutuya bir kez yapistirin (bu tarayicida saklanir). Apps Script YENI SURUM olarak yayinlanmadan "IT'ye gonder" calismaz.
+
+=== YONETIM: SIFRELI/SIFRESIZ RAPOR + TASLAKTA FIYAT (2026-12-03, 2. surum) ===
+- Rapor olusturma ekraninda "Koruma": "PIN ile sifreli" veya "Sifresiz". Sifresiz raporu dosyayi acan HERKES gorur
+  (gecerlilik suresi, iptal ve hiz siniri yine gecerli). Panelde uyari gosterilir.
+- PIN artik raporlar listesinde saklanir ve gorulebilir ("Goster" dugmesi) - unutursaniz tekrar bakin. Sifresiz raporlarda "Sifresiz" yazar.
+  (PIN YonetimRaporlari sayfasinda duz metin tutulur; Sheet'e erisimi olanlar gorebilir.)
+- HTML icindeki "IHTIYAC / KARAR TASLAGI": her kaleme birim fiyat, para birimi (TL/USD) ve KDV hariç/dahil secimi eklendi.
+  Taslakta "Yaklasik butce" (KDV hariç ve dahil, TL ve USD karsiligi; KDV sabit %20, USD kuru rapor uretildigi andaki kur) gosterilir
+  ve PDF'e fiyat/tutar sutunlari + butce tablosu eklenir. Fiyat girilmeyen kalemler butceye katilmaz.
+- Istek Listesi: fiyat gorunur; onaylaninca ihtiyac kaydina Fiyat+ParaBirimi yazilir. KDV dahil girilmisse 1,2'ye bolunup KDV hariç kaydedilir
+  (orijinal tutar Aciklama'ya yazilir).
+- Apps Script: Code.gs'i yapistirip YENI SURUM yayinlayin (yeni kolonlar Sifreli, Pin, Fiyat, ParaBirimi, KdvDurumu otomatik eklenir).
+- Not: eski surumle uretilmis raporlar calismaya devam eder.

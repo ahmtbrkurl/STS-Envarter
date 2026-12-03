@@ -61,6 +61,8 @@ const SHEET_NAMES = {
   SARF_SIPARISLERI: 'SarfSiparisleri',
   FATURALAR: 'Faturalar',
   PERSONEL_TALEPLERI: 'PersonelTalepleri',
+  YONETIM_RAPORLARI: 'YonetimRaporlari',
+  YONETIM_ISTEKLERI: 'YonetimIstekleri',
   VLAN_TABLE: 'VLANlar',
   IP_INVENTORY: 'IPEnvanteri',
   PORT_MAP: 'PortHaritasi',
@@ -1349,6 +1351,225 @@ async function updatePersonelTalepDurum(id, durum) {
   return { id, durum };
 }
 
+
+// ============ YONETIM RAPORU (HTML) + YONETIM ISTEKLERI ============
+// Yonetim, PIN ile korunan HTML raporunu kendi bilgisayarinda acar, taslak
+// hazirlar ve "IT'ye gonder" der. Istekler YonetimIstekleri sheet'ine
+// BEKLIYOR olarak duser; hicbir kayit kendiliginden degismez - IT onaylayinca
+// uygulanir. Code.gs'deki yonetim*_ fonksiyonlariyla AYNI mantik.
+const crypto = require('crypto');
+const YONETIM_RAPOR_HEADERS = ['RaporID', 'AuthHash', 'OlusturmaTarihi', 'SonKullanma', 'Durum', 'Olusturan', 'Aciklama', 'HataliDeneme', 'SonGonderim', 'GonderimSayisi', 'Sifreli', 'Pin'];
+const YONETIM_ISTEK_HEADERS = ['ID', 'PaketID', 'PaketHash', 'RaporID', 'Gonderen', 'GonderimTarihi', 'PlanAy', 'Tur', 'IhtiyacID', 'PersonelAdi', 'Kategori', 'Adet', 'Oncelik', 'Aciklama', 'Not', 'Fiyat', 'ParaBirimi', 'KdvDurumu', 'Durum', 'IslemTarihi', 'Sonuc', 'Kaynak'];
+const YONETIM_TURLER = ['new', 'person', 'prio', 'change', 'cancel'];
+const YONETIM_LIMITS = { perHour: 5, perDay: 20, maxItems: 100, maxText: 500 };
+
+// Formul enjeksiyonunu onler: =, +, -, @ ile baslayan metnin basina bosluk koyar
+// (Sheets USER_ENTERED modunda bunlari formul sanirdi).
+function safeCell(v, max) {
+  let s = String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').trim();
+  if (s.length > (max || YONETIM_LIMITS.maxText)) s = s.slice(0, max || YONETIM_LIMITS.maxText);
+  if (/^[=+\-@]/.test(s)) s = ' ' + s;
+  return s;
+}
+// Yonetim sheet'lerindeki TUM hucreler duz METIN olarak yazilir (basina ' konur):
+// Sheets USER_ENTERED modu aksi halde "2026-12-03 12:51"i tarihe, "2027-01"i tarihe,
+// uzun hex hash'i sayiya cevirebilir; hiz siniri/sure kontrolu metne dayanir.
+const ytxt = (row) => row.map((c) => (typeof c === 'string' && c !== '' ? "'" + c : (typeof c === 'number' ? "'" + String(c) : c)));
+const yAppend = (sheet, row) => sheets.appendRow(sheet, ytxt(row));
+const yUpdate = (sheet, idx, row) => sheets.updateRow(sheet, idx, ytxt(row));
+function sha256Hex(s) { return crypto.createHash('sha256').update(String(s)).digest('hex'); }
+function dtMs(s) { const m = String(s || '').match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/); return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; }
+
+async function nextYonetimIstekId() {
+  const rows = await sheets.getSheetValues(SHEET_NAMES.YONETIM_ISTEKLERI);
+  let maxNum = 0;
+  for (let i = 1; i < rows.length; i++) { const m = String(rows[i][0] || '').match(/(\d+)$/); if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10)); }
+  return maxNum + 1;
+}
+
+// IT, yeni bir rapor olusturdugunda (PIN tarayicida uretilir, burada SADECE
+// PIN'den turetilen dogrulama anahtarinin hash'i saklanir - PIN'in kendisi asla).
+async function yonetimRaporKaydet(data, user) {
+  const raporId = safeCell(data.raporId, 40);
+  const authHash = String(data.authHash || '');
+  if (!/^RPR-[A-Z0-9]{6,20}$/.test(raporId)) throw new Error('Gecersiz rapor ID.');
+  if (!/^[a-f0-9]{64}$/.test(authHash)) throw new Error('Gecersiz dogrulama anahtari.');
+  // PIN (sifreli rapor) kullanicinin isteği uzerine panelde gosterilmek uzere saklanir; sifresiz raporda bos.
+  const pin = data.pin ? String(data.pin) : '';
+  if (pin && !/^\d{8}$/.test(pin)) throw new Error('Gecersiz PIN.');
+  const existing = await sheets.findRowIndex(SHEET_NAMES.YONETIM_RAPORLARI, 'RaporID', raporId).catch(() => -1);
+  if (existing !== -1 && existing !== undefined) throw new Error('Bu rapor ID zaten var.');
+  const headerRow = await getEffectiveHeaders(SHEET_NAMES.YONETIM_RAPORLARI, YONETIM_RAPOR_HEADERS);
+  const row = headerRow.map((h) => {
+    if (h === 'RaporID') return raporId;
+    if (h === 'AuthHash') return authHash; // istemci SHA-256(auth) gonderir; auth/PIN sunucuya hic gelmez
+    if (h === 'OlusturmaTarihi') return nowStr();
+    if (h === 'SonKullanma') return safeCell(data.sonKullanma, 20);
+    if (h === 'Durum') return 'Aktif';
+    if (h === 'Olusturan') return safeCell(user, 80);
+    if (h === 'Aciklama') return safeCell(data.aciklama, 200);
+    if (h === 'HataliDeneme' || h === 'GonderimSayisi') return 0;
+    if (h === 'Sifreli') return pin ? 'Evet' : 'Hayir';
+    if (h === 'Pin') return pin;
+    return '';
+  });
+  await yAppend(SHEET_NAMES.YONETIM_RAPORLARI, row);
+  await logAction(user, 'Yonetim Raporu Olusturuldu', raporId + ' (son kullanma ' + safeCell(data.sonKullanma, 20) + ')');
+  return { raporId };
+}
+
+async function getYonetimRaporlari() {
+  const all = await sheets.sheetToObjects(SHEET_NAMES.YONETIM_RAPORLARI).catch(() => []);
+  return all.map((r) => { const o = { ...r }; delete o.AuthHash; return o; }).reverse();
+}
+
+async function yonetimRaporDurum(raporId, durum, user) {
+  if (['Aktif', 'Iptal'].indexOf(durum) === -1) throw new Error('Gecersiz durum.');
+  const rowIdx = await sheets.findRowIndex(SHEET_NAMES.YONETIM_RAPORLARI, 'RaporID', raporId);
+  if (rowIdx === -1) throw new Error('Rapor bulunamadi.');
+  const rows = await sheets.getSheetValues(SHEET_NAMES.YONETIM_RAPORLARI);
+  const hdr = rows[0];
+  const newRow = rows[rowIdx - 1].slice();
+  newRow[hdr.indexOf('Durum')] = durum;
+  if (durum === 'Aktif' && hdr.indexOf('HataliDeneme') !== -1) newRow[hdr.indexOf('HataliDeneme')] = 0;
+  await yUpdate(SHEET_NAMES.YONETIM_RAPORLARI, rowIdx, newRow);
+  await logAction(user, 'Yonetim Raporu ' + durum, raporId);
+  return { raporId, durum };
+}
+
+function normalizeYonetimItems(items) {
+  if (!Array.isArray(items) || !items.length) throw new Error('Gonderilecek islem yok.');
+  if (items.length > YONETIM_LIMITS.maxItems) throw new Error('En fazla ' + YONETIM_LIMITS.maxItems + ' islem gonderilebilir.');
+  return items.map((it) => {
+    const tur = String(it.tur || '');
+    if (YONETIM_TURLER.indexOf(tur) === -1) throw new Error('Gecersiz islem turu.');
+    const ihtiyacId = safeCell(it.ihtiyacId, 20);
+    if (['prio', 'change', 'cancel'].indexOf(tur) !== -1 && !/^IHT-\d{1,6}$/.test(ihtiyacId)) throw new Error('Mevcut kalem icin gecerli ihtiyac ID gerekli.');
+    return {
+      Tur: tur, IhtiyacID: ihtiyacId, PersonelAdi: safeCell(it.personel, 120), Kategori: safeCell(it.kategori, 60),
+      Adet: Math.max(1, Math.min(999, parseInt(it.adet, 10) || 1)), Oncelik: ['Normal', 'Yuksek', 'Acil'].indexOf(it.oncelik) !== -1 ? it.oncelik : 'Normal',
+      Aciklama: safeCell(it.aciklama, 300), Not: safeCell(it.not, 500),
+      Fiyat: Math.max(0, Math.min(1e9, Math.round((Number(it.fiyat) || 0) * 100) / 100)) || '',
+      ParaBirimi: ['TRY', 'USD'].indexOf(it.paraBirimi) !== -1 ? it.paraBirimi : (Number(it.fiyat) ? 'TRY' : ''),
+      KdvDurumu: ['Haric', 'Dahil'].indexOf(it.kdv) !== -1 ? it.kdv : (Number(it.fiyat) ? 'Haric' : '')
+    };
+  });
+}
+
+// PUBLIC: yonetim raporundaki "IT'ye gonder". auth = PIN'den turetilen anahtar.
+async function yonetimIstekGonder(body) {
+  const raporId = String(body.raporId || '');
+  const gonderen = safeCell(body.gonderen, 80);
+  if (!gonderen) throw new Error('Gonderen adi zorunlu.');
+  const rapor = (await sheets.sheetToObjects(SHEET_NAMES.YONETIM_RAPORLARI).catch(() => [])).find((r) => r.RaporID === raporId);
+  const GENERIC = 'Gonderim reddedildi.';
+  if (!rapor) throw new Error(GENERIC);
+  if (rapor.Durum !== 'Aktif') throw new Error('Bu rapor iptal edildi. IT ile iletisime gecin.');
+  if (rapor.SonKullanma && new Date().toISOString().slice(0, 10) > String(rapor.SonKullanma).slice(0, 10)) throw new Error('Raporun suresi doldu. Yeni rapor isteyin.');
+  const okAuth = /^[a-f0-9]{64}$/.test(String(body.auth || '')) && sha256Hex(body.auth) === rapor.AuthHash;
+  if (!okAuth) {
+    const rowIdx = await sheets.findRowIndex(SHEET_NAMES.YONETIM_RAPORLARI, 'RaporID', raporId);
+    const rows = await sheets.getSheetValues(SHEET_NAMES.YONETIM_RAPORLARI);
+    const hdr = rows[0]; const nr = rows[rowIdx - 1].slice();
+    const failed = (parseInt(nr[hdr.indexOf('HataliDeneme')], 10) || 0) + 1;
+    nr[hdr.indexOf('HataliDeneme')] = failed;
+    // NOT: kilitleme YOK - raporID dosyada acik oldugundan, PIN'siz biri hatali
+    // denemelerle gercek yoneticiyi kilitleyebilirdi (DoS). Sadece sayilir.
+    await yUpdate(SHEET_NAMES.YONETIM_RAPORLARI, rowIdx, nr);
+    throw new Error(GENERIC);
+  }
+  const items = normalizeYonetimItems(body.items);
+  const planAy = safeCell(body.planAy, 40);
+  const hash = sha256Hex(JSON.stringify([planAy, items]));
+  return withIdLock(async () => {
+    const all = await sheets.sheetToObjects(SHEET_NAMES.YONETIM_ISTEKLERI).catch(() => []);
+    const mine = all.filter((r) => r.RaporID === raporId);
+    const dup = mine.find((r) => r.PaketHash === hash);
+    if (dup) return { paketId: dup.PaketID, count: 0, duplicate: true };
+    const now = Date.now();
+    const pk = {};
+    mine.forEach((r) => { pk[r.PaketID] = dtMs(r.GonderimTarihi); });
+    const times = Object.values(pk);
+    if (times.filter((t) => now - t < 3600000).length >= YONETIM_LIMITS.perHour) throw new Error('Saatlik gonderim siniri doldu. Biraz sonra tekrar deneyin.');
+    if (times.filter((t) => now - t < 86400000).length >= YONETIM_LIMITS.perDay) throw new Error('Gunluk gonderim siniri doldu.');
+    const headerRow = await getEffectiveHeaders(SHEET_NAMES.YONETIM_ISTEKLERI, YONETIM_ISTEK_HEADERS); // sheet yoksa olusturur
+    const nextNum = await nextYonetimIstekId();
+    const paketId = 'PKT-' + String(nextNum).padStart(4, '0');
+    let n = nextNum;
+    for (const it of items) {
+      const id = 'YIS-' + String(n++).padStart(4, '0');
+      const row = headerRow.map((h) => {
+        if (h === 'ID') return id; if (h === 'PaketID') return paketId; if (h === 'PaketHash') return hash;
+        if (h === 'RaporID') return raporId; if (h === 'Gonderen') return gonderen; if (h === 'GonderimTarihi') return nowStr();
+        if (h === 'PlanAy') return planAy; if (h === 'Durum') return 'Bekliyor'; if (h === 'Kaynak') return 'Rapor';
+        return it[h] !== undefined ? it[h] : '';
+      });
+      await yAppend(SHEET_NAMES.YONETIM_ISTEKLERI, row);
+    }
+    // rapor sayaclari
+    const rowIdx = await sheets.findRowIndex(SHEET_NAMES.YONETIM_RAPORLARI, 'RaporID', raporId);
+    const rows = await sheets.getSheetValues(SHEET_NAMES.YONETIM_RAPORLARI);
+    const hdr = rows[0]; const nr = rows[rowIdx - 1].slice();
+    nr[hdr.indexOf('GonderimSayisi')] = (parseInt(nr[hdr.indexOf('GonderimSayisi')], 10) || 0) + 1;
+    nr[hdr.indexOf('SonGonderim')] = nowStr();
+    nr[hdr.indexOf('HataliDeneme')] = 0;
+    await yUpdate(SHEET_NAMES.YONETIM_RAPORLARI, rowIdx, nr);
+    await logAction('Yonetim (' + gonderen + ')', 'Yonetim Istegi Alindi', paketId + ' - ' + items.length + ' islem - ' + raporId);
+    return { paketId, count: items.length };
+  });
+}
+
+async function getYonetimIstekleri() {
+  const all = await sheets.sheetToObjects(SHEET_NAMES.YONETIM_ISTEKLERI).catch(() => []);
+  return all.map((r) => { const o = { ...r }; delete o.PaketHash; return o; });
+}
+
+// IT onay/red/uygulandi isaretleme. Gercek ihtiyac degisikligi frontend'in
+// mevcut createNeed/updateNeed cagrilariyla yapilir; burada sadece durum yazilir.
+async function yonetimIstekDurum(id, durum, sonuc, user) {
+  if (['Bekliyor', 'Onaylandi', 'Reddedildi', 'Uyarili'].indexOf(durum) === -1) throw new Error('Gecersiz durum.');
+  const rowIdx = await sheets.findRowIndex(SHEET_NAMES.YONETIM_ISTEKLERI, 'ID', id);
+  if (rowIdx === -1) throw new Error('Istek bulunamadi: ' + id);
+  const rows = await sheets.getSheetValues(SHEET_NAMES.YONETIM_ISTEKLERI);
+  const hdr = rows[0]; const nr = rows[rowIdx - 1].slice();
+  nr[hdr.indexOf('Durum')] = durum;
+  nr[hdr.indexOf('IslemTarihi')] = nowStr();
+  nr[hdr.indexOf('Sonuc')] = safeCell(sonuc, 300);
+  await yUpdate(SHEET_NAMES.YONETIM_ISTEKLERI, rowIdx, nr);
+  await logAction(user, 'Yonetim Istegi ' + durum, id + (sonuc ? ' - ' + safeCell(sonuc, 120) : ''));
+  return { id, durum };
+}
+
+// Internetsiz/hatali gonderimde yonetimin indirdigi JSON dosyasi (IT oturum
+// acmis oldugu icin PIN kontrolu gerekmez; kaynak 'Dosya' olarak isaretlenir).
+async function yonetimIstekDosyadanYukle(data, user) {
+  const items = normalizeYonetimItems(data.items);
+  const gonderen = safeCell(data.gonderen, 80) || 'Dosya';
+  const planAy = safeCell(data.planAy, 40);
+  const hash = sha256Hex(JSON.stringify([planAy, items]));
+  return withIdLock(async () => {
+    const all = await sheets.sheetToObjects(SHEET_NAMES.YONETIM_ISTEKLERI).catch(() => []);
+    const dup = all.find((r) => r.PaketHash === hash);
+    if (dup) return { paketId: dup.PaketID, count: 0, duplicate: true };
+    const headerRow = await getEffectiveHeaders(SHEET_NAMES.YONETIM_ISTEKLERI, YONETIM_ISTEK_HEADERS); // sheet yoksa olusturur
+    const nextNum = await nextYonetimIstekId();
+    const paketId = 'PKT-' + String(nextNum).padStart(4, '0');
+    let n = nextNum;
+    for (const it of items) {
+      const id = 'YIS-' + String(n++).padStart(4, '0');
+      const row = headerRow.map((h) => {
+        if (h === 'ID') return id; if (h === 'PaketID') return paketId; if (h === 'PaketHash') return hash;
+        if (h === 'RaporID') return safeCell(data.raporId, 40); if (h === 'Gonderen') return gonderen; if (h === 'GonderimTarihi') return nowStr();
+        if (h === 'PlanAy') return planAy; if (h === 'Durum') return 'Bekliyor'; if (h === 'Kaynak') return 'Dosya';
+        return it[h] !== undefined ? it[h] : '';
+      });
+      await yAppend(SHEET_NAMES.YONETIM_ISTEKLERI, row);
+    }
+    await logAction(user, 'Yonetim Istegi Dosyadan Yuklendi', paketId + ' - ' + items.length + ' islem');
+    return { paketId, count: items.length };
+  });
+}
+
 // ---- Ag Altyapisi: 5 tabloyu (vlan/ip/port/firewall/changelog) TEK bir
 // genel mekanizma ile yonetiyoruz - her biri icin ayri ayri fonksiyon
 // yazmiyoruz, NETWORK_TABLES'daki tanima gore calisiyor. ----
@@ -1430,5 +1651,6 @@ module.exports = {
   fulfillNeed, fulfillNeedAsNewAsset, fulfillNeedAsSarfStock, nextTeslimFormNo,
   importAssets, importEmployees, importNeeds, getPublicAsset, generateMissingTalepSifreleri,
   verifyTalepSifresi, createPersonelTalepleri, getPersonelTalepleri, updatePersonelTalepDurum,
-  getNetworkRows, createNetworkRow, updateNetworkRow, deleteNetworkRow
+  getNetworkRows, createNetworkRow, updateNetworkRow, deleteNetworkRow,
+  yonetimRaporKaydet, getYonetimRaporlari, yonetimRaporDurum, yonetimIstekGonder, getYonetimIstekleri, yonetimIstekDurum, yonetimIstekDosyadanYukle
 };

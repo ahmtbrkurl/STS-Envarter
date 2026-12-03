@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STS Yönetim Raporu — ÖRNEK v3</title>
+<style>
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+:root{--bg:#04141F;--pan:#0C2536;--pan2:#0F2F45;--ln:#24465C;--tx:#EAF1F5;--mut:#8CA7B6;--acc:#19B6FF;--acc2:#7C5CFF;--ok:#2ECC9A;--bad:#FF5C6C;--warn:#F5C84B}
+html,body{margin:0;background:radial-gradient(1200px 700px at 20% -10%,#0b3350 0%,var(--bg) 60%);font-family:"Segoe UI",Inter,Arial,sans-serif;color:var(--tx);overflow:hidden;height:100%}
+#stage{position:relative;width:100vw;height:100vh;overflow:hidden}
+#canvas{position:absolute;left:0;top:0;width:1800px;height:1000px;transform-origin:0 0;display:grid;grid-template-columns:232px 1fr 470px;grid-template-rows:104px 1fr 262px;gap:12px;padding:12px}
+.pan{background:linear-gradient(180deg,var(--pan2),var(--pan));border:1px solid #ffffff1f;border-radius:16px;box-shadow:0 8px 24px #0006,inset 0 1px 0 #ffffff14;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.hd{padding:9px 14px;font-weight:700;font-size:13px;letter-spacing:.6px;border-bottom:1px solid var(--ln);display:flex;align-items:center;justify-content:space-between;gap:10px;flex:none}
+.hd small,.b small{font-weight:400;color:var(--mut);font-size:.78em;letter-spacing:0}
+.b{display:inline-flex;flex-direction:column;line-height:1.15}.b small{display:block}
+.bd{flex:1;min-height:0;overflow:auto;padding:10px 14px}
+.bd::-webkit-scrollbar{width:7px;height:7px}.bd::-webkit-scrollbar-thumb{background:#4a6a80;border-radius:4px}
+#head{grid-column:1/4;display:flex;gap:12px}
+.title{width:232px;padding:14px 16px;background:linear-gradient(135deg,#0a5d8f,#3b2a9c);border-color:#fff3}
+.title b{font-size:19px;display:block;letter-spacing:.3px}.title span{color:#cfe3ef;font-size:12px;display:block}
+.kpis{flex:1;display:grid;grid-template-columns:repeat(9,1fr);gap:8px}
+.kpi{background:linear-gradient(180deg,var(--pan2),var(--pan));border:1px solid #ffffff1f;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;overflow:hidden;box-shadow:0 8px 24px #0006}
+.ck{cursor:pointer;transition:transform .12s}.ck:hover{transform:translateY(-2px);border-color:#19b6ff88}.kpi:before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.kpi.bad:before{background:var(--bad)}.kpi.ok:before{background:var(--ok)}.kpi.w:before{background:var(--warn)}
+.kpi .v{font-size:24px;font-weight:700;color:#fff;line-height:1}.kpi .l{font-size:11.5px;color:var(--mut);margin-top:6px;text-align:center;line-height:1.2}.kpi .l small{display:block;opacity:.8}
+.kpi.bad .v{color:var(--bad)}.kpi.ok .v{color:var(--ok)}.kpi.w .v{color:var(--warn)}
+#slic{grid-row:2/4;gap:10px;background:none;border:none;box-shadow:none;overflow:visible}
+.sl{background:linear-gradient(180deg,var(--pan2),var(--pan));border:1px solid #ffffff1f;border-radius:16px;flex:1;display:flex;flex-direction:column;min-height:0;box-shadow:0 8px 24px #0006}
+.sl .hd{justify-content:center}
+.it{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--mut);padding:3px 0;cursor:pointer;user-select:none}
+.it i{width:14px;height:14px;border:1.5px solid #9db4c2;flex:none;position:relative;border-radius:4px}
+.it.on{color:#fff}.it.on i{background:var(--acc);border-color:var(--acc)}
+.it.on i:after{content:"";position:absolute;left:3.5px;top:0;width:3px;height:7px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.it em{margin-left:auto;font-style:normal;font-size:11px;color:var(--mut)}
+.tabs{display:flex;gap:4px}
+.tab{white-space:nowrap;padding:6px 12px;border-radius:10px;cursor:pointer;color:var(--mut);font-size:12.5px;font-weight:700;border:1px solid transparent;user-select:none}
+.tab.on{background:linear-gradient(135deg,#0a7fc0,#5a3fd0);color:#fff;box-shadow:0 4px 14px #0a7fc055}
+.chips{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}
+.chip{font-size:11.5px;padding:4px 10px;border-radius:14px;background:#17415b;color:var(--mut);cursor:pointer;user-select:none;white-space:nowrap}
+.chip.on{background:var(--acc);color:#04202f;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{position:sticky;top:0;background:#123a54;text-align:left;padding:6px 8px;font-size:11.5px;color:var(--mut);font-weight:600;z-index:1;white-space:nowrap}
+td{padding:5px 8px;border-bottom:1px solid #1d4058}
+tr.r{cursor:pointer}tr.r:hover td{background:#143f5b}tr.r.sel td{background:#0c5f8d}
+td:first-child{white-space:nowrap}td.c,th.c{text-align:center}td.n,th.n{text-align:right;white-space:nowrap}
+.tag{display:inline-block;min-width:42px;text-align:center;padding:2px 8px;border-radius:10px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.tag.y{background:#14503f;color:var(--ok)}.tag.n{background:#5a2330;color:var(--bad)}.tag.w{background:#5a4a14;color:var(--warn)}.tag.i{background:#1c4668;color:#79c8ff}.tag.g{background:#2b3a46;color:#9fb3c0}
+a.lk{color:var(--acc);text-decoration:none;font-size:12px;white-space:nowrap}a.lk:hover{text-decoration:underline}
+.summ{display:flex;gap:7px;flex-wrap:wrap;margin:6px 0 8px}
+.summ .s{background:#17415b;border-radius:10px;padding:5px 10px;font-size:12.5px}.summ .s b{color:var(--acc)}
+.dev{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #1d4058;font-size:12.5px}.dev span{color:var(--mut)}
+.doc{margin-top:8px;border-radius:12px;overflow:hidden;background:#fff;height:228px;position:relative}
+.doc iframe{width:100%;height:100%;border:0}
+.docbar{display:flex;gap:5px;overflow-x:auto;padding-bottom:4px;margin-top:6px}
+.docbar::-webkit-scrollbar{height:5px}.docbar::-webkit-scrollbar-thumb{background:#4a6a80;border-radius:3px}
+.nodoc{display:flex;align-items:center;justify-content:center;height:100%;color:#667;font-size:13px;text-align:center;padding:10px}
+.docfb{position:absolute;inset:0;z-index:0;display:flex;align-items:center;justify-content:center;color:#889;font-size:12px;text-align:center;padding:14px}
+.doc iframe{position:relative;z-index:1;background:#fff}
+.add{margin-top:8px;display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+select,input[type=text]{background:#fff;color:#04202f;border:1px solid #9aa;border-radius:7px;padding:5px 7px;font-size:12.5px}
+.step{display:flex;align-items:center;background:#17415b;border-radius:8px}.step button{background:none;border:0;color:#fff;font-size:17px;width:28px;cursor:pointer}.step b{width:26px;text-align:center}
+.btn{white-space:nowrap;background:linear-gradient(135deg,#0a9be0,#5a3fd0);color:#fff;border:0;border-radius:9px;padding:7px 13px;font-weight:700;cursor:pointer;font-size:12.5px}
+.btn.g{background:#17415b;color:var(--tx)}.btn:hover{filter:brightness(1.12)}.btn.x{background:none;color:var(--bad);padding:2px 6px}
+.bar{display:flex;align-items:center;gap:8px;font-size:12px;margin:3px 0}
+.bar label{width:150px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .t{flex:1;background:#17415b;height:12px;border-radius:7px;overflow:hidden}.bar .t i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));border-radius:7px}
+.bar b{width:26px;text-align:right}
+.donuts{display:flex;gap:18px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.dn{display:flex;gap:10px;align-items:center;font-size:11.5px;color:var(--mut)}
+.ring{width:66px;height:66px;border-radius:50%;position:relative;flex:none}
+.ring:after{content:attr(data-c);position:absolute;inset:11px;background:var(--pan);border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px}
+.leg div{display:flex;gap:6px;align-items:center;margin:2px 0}.leg i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.ck2{cursor:pointer;border-radius:6px}.ck2:hover{background:#ffffff14}.empty{color:var(--mut);font-size:12.5px;padding:12px 0}
+.hint{font-size:11px;color:#7fa0b3;margin-top:6px}
+#draftPan.full{position:fixed;inset:0;z-index:40;margin:0;border-radius:0;display:flex;flex-direction:column}#draftPan.full .bd{flex:1;max-height:none;height:auto;overflow:auto;font-size:14px}#draftPan.full table{font-size:13.5px}
+#bot{grid-column:2;display:grid;grid-template-columns:1fr 1.05fr;gap:12px;min-height:0}
+#needsPrint{display:none}
+@media print{
+ @page{size:A4 landscape;margin:0}
+ html,body{overflow:visible;height:auto;background:var(--bg)}
+ body.print-needs{background:#fff}
+ body.print-needs #stage{display:none}
+ body.print-needs #needsPrint{display:block}
+ #needsPrint{color:#000;background:#fff;padding:16mm;font-size:11pt;width:297mm;min-height:210mm}
+ #needsPrint table{font-size:10.5pt}#needsPrint th{background:#eee;color:#000;position:static}#needsPrint td{border-bottom:1px solid #999;color:#000}
+ .noprint{display:none!important}
+}
+.sendrow{display:flex;gap:6px;padding:6px 10px;border-bottom:1px solid #1d4a66}.sendrow input{flex:1;min-width:0}
+#lock{position:fixed;inset:0;z-index:99;background:#071827;display:flex;align-items:center;justify-content:center;color:#e8f3fb}
+#lock .box{width:420px;max-width:92vw;background:#0d2c44;border:1px solid #1d4a66;border-radius:14px;padding:26px;text-align:center}
+#lock input{width:100%;font-size:26px;letter-spacing:6px;text-align:center;margin:14px 0 8px;padding:10px}
+#lock .err{color:#ff7b88;min-height:20px;font-size:13px}
+#toast{position:fixed;right:20px;bottom:20px;z-index:98;max-width:420px;background:#0c5f8d;color:#fff;padding:12px 16px;border-radius:10px;display:none;font-size:13px;box-shadow:0 6px 24px #0008}
+@media print{#lock,#toast{display:none!important}}
+</style>
+</head>
+<body class="print-all">
+<div id="stage"><div id="canvas">
+ <div id="head">
+  <div class="pan title"><b>STS Yönetim Raporu</b><span>Управленческий отчёт · Akkuyu</span><span id="stamp" style="margin-top:6px"></span></div>
+  <div class="kpis" id="kpis"></div>
+ </div>
+
+ <div id="slic" class="pan" style="padding:0">
+  <div class="sl" style="flex:none"><div class="hd"><span class="b">DURUM<small>СТАТУС</small></span></div><div class="bd" id="sl-dur" style="padding:6px 14px"></div></div>
+  <div class="sl" style="flex:none"><div class="hd"><span class="b">FİRMA<small>ФИРМА</small></span></div><div class="bd" id="sl-fir" style="padding:6px 14px"></div></div>
+  <div class="sl"><div class="hd"><span class="b">LOKASYON<small>ЛОКАЦИЯ</small></span></div><div class="bd" id="sl-loc"></div></div>
+  <div class="sl"><div class="hd"><span class="b">DEPARTMAN<small>ОТДЕЛ</small></span></div><div class="bd" id="sl-dep"></div></div>
+ </div>
+
+ <div class="pan">
+  <div class="hd"><div class="tabs" id="tabs"></div><div class="chips" id="chips"></div></div>
+  <div class="bd" style="padding:0" id="main"></div>
+ </div>
+
+ <div class="pan" style="grid-row:2/4;grid-column:3">
+  <div class="hd"><span class="b">SEÇİLİ KAYIT<small>ВЫБРАНО</small></span> <small id="selSub"></small></div>
+  <div class="bd" id="detail"></div>
+ </div>
+
+ <div id="bot">
+  <div class="pan"><div class="hd"><span class="b">ÖZET<small>СВОДКА</small></span> <small><span class="b">filtreye göre<small>по фильтру</small></span></small></div><div class="bd" id="bars"></div></div>
+  <div class="pan" id="draftPan">
+   <div class="hd" style="font-size:12px;padding:8px 10px"><span class="b">İHTİYAÇ / KARAR TASLAĞI<small>ПРОЕКТ ЗАЯВОК И РЕШЕНИЙ</small></span>
+    <div class="chips noprint"><button class="btn g" id="expBtn" title="Büyüt / küçült (Esc) · Развернуть / свернуть" onclick="toggleDraft()" style="font-size:16px;padding:2px 9px">⤢</button><select id="pmonth"></select><button class="btn g" onclick="printNeeds()">PDF: Taslak / Проект</button><button class="btn" onclick="printAll()">PDF: Tüm Rapor</button><button class="btn g" title="Yedek indir / Скачать копию" onclick="exportDraft()">⬇ Yedek</button><label class="btn g" title="Yedek yükle / Загрузить копию" style="cursor:pointer">⬆ Yükle<input type="file" accept=".json" hidden onchange="importDraft(this)"></label><button class="btn g" onclick="clearDraft()">🗑</button></div></div>
+   <div class="sendrow noprint"><input type="text" id="sender" maxlength="80" placeholder="Adınız Soyadınız / Ваше имя"><button class="btn" id="sendBtn" onclick="sendToIT()">📤 IT'ye gönder / Отправить в IT</button></div>
+   <div class="bd" id="needs"></div>
+  </div>
+ </div>
+</div></div>
+<div id="needsPrint"></div>
+
+<div id="lock"><div class="box"><div style="font-size:20px;font-weight:700">STS Yönetim Raporu</div><div style="color:#8fb3c9;font-size:13px">Управленческий отчёт</div>
+<div style="margin-top:14px;font-size:14px">PIN kodunu girin<br><span style="color:#8fb3c9;font-size:12px">Введите PIN-код</span></div>
+<input type="password" id="pin" inputmode="numeric" autocomplete="off" maxlength="9" placeholder="••••-••••" onkeydown="if(event.key==='Enter')unlock()">
+<div class="err" id="lockErr"></div><button class="btn" style="width:100%;padding:10px" id="unlockBtn" onclick="unlock()">Aç / Открыть</button>
+<div style="margin-top:12px;color:#6f93aa;font-size:11px" id="lockMeta"></div></div></div><div id="toast"></div>
+<script>
+window.__META=__META_JSON__;
+const __CIPHER__="__CIPHER_B64__";
+const b64d=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+async function kdf(pin,salt,bits){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);return crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt,iterations:__META.iter},k,bits);}
+if(__META.enc)document.getElementById('lockMeta').textContent='Rapor / Отчёт: '+__META.raporId+' · '+__META.generated+' · '+'Son kullanma / До: '+__META.expires;
+function startApp(){
+  document.getElementById('lock').remove();
+  const sc=document.createElement('script');sc.textContent=document.getElementById('appjs').textContent;document.body.appendChild(sc);
+}
+async function unlock(){
+  const err=document.getElementById('lockErr'),btn=document.getElementById('unlockBtn');err.textContent='';
+  const pin=document.getElementById('pin').value.replace(/\D/g,'');
+  if(pin.length!==8){err.textContent='8 haneli PIN girin / Введите 8 цифр';return;}
+  if(!(window.crypto&&crypto.subtle)){err.textContent='Bu tarayıcı desteklenmiyor (Chrome/Edge kullanın) / Браузер не поддерживается';return;}
+  btn.disabled=true;btn.textContent='...';
+  try{
+    const encBits=await kdf(pin,b64d(__META.saltEnc),256);
+    const key=await crypto.subtle.importKey('raw',encBits,'AES-GCM',false,['decrypt']);
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(__META.iv)},key,b64d(__CIPHER__));
+    window.__DATA=JSON.parse(new TextDecoder().decode(plain));
+    window.__AUTH=hex(await kdf(pin,b64d(__META.saltAuth),256));
+    startApp();
+  }catch(e){err.textContent='PIN hatalı / Неверный PIN';btn.disabled=false;btn.textContent='Aç / Открыть';document.getElementById('pin').select();}
+}
+// Sifresiz rapor: veri duz (base64 UTF-8 JSON), gonderme anahtari dosyada gomulu.
+if(!__META.enc)document.addEventListener('DOMContentLoaded',()=>{window.__DATA=JSON.parse(new TextDecoder().decode(b64d(__CIPHER__)));window.__AUTH=__META.authToken;startApp();});
+</script>
+<script type="text/plain" id="appjs">
+
+const {PEOPLE,ASSETS,NEEDS}=window.__DATA;const META=window.__META;
+const B=(tr,ru)=>`<span class="b">${tr}<small>${ru}</small></span>`;
+const CATS=['Monitor','Dizustu Bilgisayar','Masaustu Bilgisayar','Yazici','Ag Cihazi','Diger'];
+const CATLBL={Monitor:'Monitör','Dizustu Bilgisayar':'Dizüstü Bilgisayar','Masaustu Bilgisayar':'Masaüstü Bilgisayar',Yazici:'Yazıcı','Ag Cihazi':'Ağ Cihazı',Diger:'Diğer'};
+const CATRU={Monitor:'Монитор','Dizustu Bilgisayar':'Ноутбук','Masaustu Bilgisayar':'Настольный ПК',Yazici:'Принтер','Ag Cihazi':'Сетевое обор.',Diger:'Прочее'};
+const STRU={Aktif:'Активный',Beklemede:'Ожидает',Kullanimda:'В использовании',Arizali:'Неисправен',Stok:'На складе',Bekleniyor:'Ожидается',Onaylandi:'Утверждено',Iptal:'Отменено',Karsilandi:'Закрыто',Pasif:'Неактивен'};
+const isOpen=x=>x.st==='Bekleniyor'||x.st==='Onaylandi';
+const fmt=n=>Math.round(n).toLocaleString('tr-TR');
+const today=new Date().toLocaleDateString('tr-TR');
+const dtr=s=>{const m=String(s||'').match(/^(\d{4})-(\d\d)-(\d\d)/);return m?`${m[3]}.${m[2]}.${m[1]}`:(s||'')};
+const E=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+document.getElementById('stamp').textContent='Oluşturma / Создан: '+today;
+PEOPLE.forEach(p=>{p.dept=p.dept||'Belirtilmemiş';p.locs=(p.locs&&p.locs.length)?p.locs:['Belirsiz'];p.firma=p.firma||'—';});
+const state={tab:'ppl',firma:new Set(),invSt:'all',invCat:'all',invFrm:'all',invInv:'all',loc:new Set(),dep:new Set(),dur:new Set(['Aktif','Beklemede']),chip:'all',nchip:'open',sel:((PEOPLE.find(p=>p.durum==='Aktif')||PEOPLE[0]||{}).n||null),selAsset:null,selNeed:null,doc:0,draft:[]};
+const assetsOf=n=>ASSETS.filter(a=>a.who===n);
+
+function slic(id,get,set,vals,cnt){
+  const el=document.getElementById(id);
+  el.innerHTML=vals.map(v=>`<div class="it ${set.has(v)?'on':''}" data-v="${E(v)}"><i></i>${E(v)}<em>${cnt(v)}</em></div>`).join('');
+  el.onclick=e=>{const it=e.target.closest('.it');if(!it)return;const v=it.dataset.v;set.has(v)?set.delete(v):set.add(v);render();};
+}
+const uniq=k=>[...new Set(PEOPLE.map(p=>p[k]))].sort((a,b)=>a.localeCompare(b,'tr'));
+const draftCount=n=>state.draft.filter(x=>x.n===n).reduce((s,x)=>s+x.q,0);
+function basePeople(){return PEOPLE.filter(p=>state.dur.has(p.durum)&&(!state.firma.size||state.firma.has(p.firma))&&(!state.loc.size||p.locs.some(l=>state.loc.has(l)))&&(!state.dep.size||state.dep.has(p.dept)));}
+function pplList(base){return base.filter(p=>state.chip==='all'||(state.chip==='nomon'&&!p.mon)||(state.chip==='nopc'&&!p.pc)||(state.chip==='need'&&draftCount(p.n)>0));}
+const names=()=>new Set(basePeople().map(p=>p.n));
+function slicerAssets(){const nm=names();return ASSETS.filter(a=>a.who?nm.has(a.who):(!state.dep.size&&(!state.loc.size||state.loc.has(a.loc))&&(!state.firma.size||state.firma.has('STS-Akkuyu'))));}
+function assetList(){return slicerAssets().filter(a=>(state.invSt==='all'||a.st===state.invSt)&&(state.invCat==='all'||a.cat===state.invCat)&&(state.invFrm==='all'||(state.invFrm==='yes'?a.frm.length>0:a.frm.length===0))&&(state.invInv==='all'||(state.invInv==='yes'?a.inv.length>0:a.inv.length===0)));}
+const PN=new Set(PEOPLE.map(p=>p.n));
+function slicerNeeds(){const nm=names();return NEEDS.filter(x=>(x.who&&PN.has(x.who))?nm.has(x.who):(!state.dep.size||state.dep.has(x.dep)));}
+function needList(){return slicerNeeds().filter(x=>state.nchip==='all'||(state.nchip==='open'&&isOpen(x))||x.st===state.nchip);}
+
+function render(){
+  const base=basePeople();
+  slic('sl-dur',null,state.dur,['Aktif','Beklemede','Pasif','Iptal'],v=>PEOPLE.filter(p=>p.durum===v).length);
+  slic('sl-fir',null,state.firma,uniq('firma'),v=>PEOPLE.filter(p=>p.firma===v).length);
+  slic('sl-loc',null,state.loc,[...new Set(PEOPLE.flatMap(p=>p.locs))].sort((a,b)=>a.localeCompare(b,'tr')),v=>PEOPLE.filter(p=>p.locs.includes(v)).length);
+  slic('sl-dep',null,state.dep,uniq('dept'),v=>PEOPLE.filter(p=>p.dept===v).length);
+  // tabs
+  document.getElementById('tabs').innerHTML=[['ppl','👥',B('Personel','Сотрудники')],['inv','🖥',B('Envanter','Инвентарь')],['need','🛒',B('İhtiyaç Listesi','Заявки (в системе)')]].map(([k,i,l])=>`<div class="tab ${state.tab===k?'on':''}" data-k="${k}" style="display:flex;gap:7px;align-items:center">${i}${l}</div>`).join('');
+  document.getElementById('tabs').onclick=e=>{const t=e.target.closest('.tab');if(t){state.tab=t.dataset.k;render();}};
+  // chips per tab
+  let chips=[];
+  if(state.tab==='ppl'){const c={all:base.length,nomon:base.filter(p=>!p.mon).length,nopc:base.filter(p=>!p.pc).length,need:base.filter(p=>draftCount(p.n)>0).length};
+    chips=[['all','Tümü / Все'],['nomon','Monitör yok / Нет мон.'],['nopc','PC yok / Нет ПК'],['need','Taslakta / В проекте']].map(([k,l])=>[k,l,c[k],state.chip]);}
+  if(state.tab==='need'){const SN=slicerNeeds(),c={};SN.forEach(x=>c[x.st]=(c[x.st]||0)+1);
+    chips=[['open','Açık / Откр.',SN.filter(isOpen).length],['Bekleniyor','Bekleniyor / Ожид.',c.Bekleniyor||0],['Onaylandi','Onaylandı / Утв.',c.Onaylandi||0],['Karsilandi','Karşılandı / Закрыто',c.Karsilandi||0],['Iptal','İptal / Отм.',c.Iptal||0],['all','Tümü / Все',SN.length]].map(([k,l,n])=>[k,l,n,state.nchip]);}
+  const ch=document.getElementById('chips');
+  ch.innerHTML=chips.map(([k,l,n,cur])=>`<span class="chip ${cur===k?'on':''}" data-k="${k}">${l} (${n})</span>`).join('');
+  ch.onclick=e=>{const c=e.target.closest('.chip');if(!c)return;if(state.tab==='ppl')state.chip=c.dataset.k;else state.nchip=c.dataset.k;render();};
+  renderKpi(base);renderMain(base);renderDetail();renderBars(base);renderDraft();
+}
+function renderKpi(base){
+  // Gostergeler YALNIZ sol taraftaki secimlere (Durum/Firma/Lokasyon/Departman) gore hesaplanir.
+  const as=slicerAssets(),open=slicerNeeds().filter(isOpen);
+  const assigned=as.filter(a=>a.who),withForm=assigned.filter(a=>a.frm.length).length,withInv=as.filter(a=>a.inv.length).length;
+  const K=[
+   [base.length,B('Personel','Сотрудники'),'',"go('ppl',{chip:'all'})"],
+   [base.filter(p=>!p.pc).length,B('Bilgisayarı yok','Нет ПК'),'bad',"go('ppl',{chip:'nopc'})"],
+   [base.filter(p=>!p.mon).length,B('Monitörü yok','Нет монитора'),'bad',"go('ppl',{chip:'nomon'})"],
+   [as.length,B('Toplam varlık','Всего активов'),'',"go('inv',{})"],
+   ['$'+fmt(as.reduce((s,a)=>s+a.usd,0)),B('Varlık değeri','Стоимость активов'),'ok',"go('inv',{})"],
+   [withForm+' / '+assigned.length,B('Teslim formu yüklü','Акты загружены'),'',"go('inv',{invFrm:'yes'})"],
+   [withInv+' / '+as.length,B('Fatura yüklü','Счета загружены'),'',"go('inv',{invInv:'yes'})"],
+   [open.length,B('Açık ihtiyaç','Открытых заявок'),'w',"go('need',{nchip:'open'})"],
+   ['₺'+fmt(open.reduce((s,x)=>s+x.try,0)),B('İhtiyaç bütçesi','Бюджет заявок'),'w',"go('need',{nchip:'open'})"]];
+  document.getElementById('kpis').innerHTML=K.map(([v,l,c,f])=>`<div class="kpi ck ${c}" onclick="${f}"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+}
+function go(tab,o){state.tab=tab;if(tab==='inv'){state.invSt='all';state.invCat='all';state.invFrm='all';state.invInv='all';}if(tab==='ppl')state.chip='all';Object.assign(state,o);render();}
+const link=(u,t)=>u&&u.length?u.map((x,i)=>`<a class="lk" href="${E(x)}" target="_blank" onclick="event.stopPropagation()">${t}${u.length>1?i+1:''}</a>`).join(' '):'<span style="color:#5b7a8d">—</span>';
+function renderMain(base){
+  const el=document.getElementById('main');let h='';
+  if(state.tab==='ppl'){
+    const list=pplList(base);
+    h=`<table><thead><tr><th>${B('Personel','Сотрудник')}</th><th>${B('Departman','Отдел')}</th><th>${B('Firma','Фирма')}</th><th class="c">${B('Durum','Статус')}</th><th class="c">${B('Bilgisayar','Компьютер')}</th><th class="c">${B('Monitör','Монитор')}</th><th class="c">${B('Cihaz','Устр.')}</th><th class="c">${B('Teslim Formu','Акт')}</th><th class="c">${B('Taslak','Проект')}</th></tr></thead><tbody>`+
+    (list.map(p=>{const fr=p.frm.length;return `<tr class="r ${state.sel===p.n&&!state.selAsset?'sel':''}" data-n="${E(p.n)}"><td>${E(p.n)}</td><td>${E(p.dept)}</td><td>${E(p.firma)}</td><td class="c"><span class="tag ${p.durum==='Aktif'?'y':p.durum==='Beklemede'?'w':'n'}">${p.durum}</span></td><td class="c"><span class="tag ${p.pc>0?'y':p.pc<0?'g':'n'}">${p.pc>0?p.pc+' adet':p.pc<0?'Kapsam dışı':'Yok'}</span></td><td class="c"><span class="tag ${p.mon>0?'y':p.mon<0?'g':'n'}">${p.mon>0?p.mon+' adet':p.mon<0?'Kapsam dışı':'Yok'}</span></td><td class="c">${p.dev.length}</td><td class="c">${fr?'<span style="color:var(--acc)">👁 '+fr+'</span>':'—'}</td><td class="c">${draftCount(p.n)?'<span class="tag y">+'+draftCount(p.n)+'</span>':''}</td></tr>`}).join('')||'<tr><td colspan="9" class="empty">Filtreye uyan personel yok / Нет данных</td></tr>')+'</tbody></table>';
+  }else if(state.tab==='inv'){
+    const list=assetList(),sts=[...new Set(slicerAssets().map(a=>a.st))],cts=[...new Set(slicerAssets().map(a=>a.cat))];
+    const grp=(lbl,key,opts)=>`<span style="color:var(--mut);font-size:11.5px;margin:0 2px 0 10px">${lbl}</span>`+opts.map(([v,l])=>`<span class="chip ${state[key]===v?'on':''}" onclick="state.${key}='${v}';render()">${l}</span>`).join('');
+    h=`<div style="position:sticky;top:0;z-index:2;background:#0c2e45;padding:7px 10px;display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-bottom:1px solid var(--ln)">`+
+      grp('Durum / Статус','invSt',[['all','Tümü / Все'],...sts.map(x=>[x,x+' / '+(STRU[x]||x)])])+grp('Kategori / Категория','invCat',[['all','Tümü / Все'],...cts.map(c=>[c,(CATLBL[c]||c)+' / '+(CATRU[c]||c)])])+grp('Teslim formu / Акт','invFrm',[['all','Tümü / Все'],['yes','Var / Есть'],['no','Yok / Нет']])+grp('Fatura / Счёт','invInv',[['all','Tümü / Все'],['yes','Var / Есть'],['no','Yok / Нет']])+`<span style="margin-left:auto;color:var(--mut);font-size:12px">${list.length} kayıt / записей</span></div><table><thead><tr><th>ID</th><th>${B('Kategori','Категория')}</th><th>${B('Marka / Model','Марка / Модель')}</th><th class="c">${B('Durum','Статус')}</th><th>${B('Atanan Kişi','Назначен')}</th><th>${B('Firma','Фирма')}</th><th>${B('Lokasyon','Локация')}</th><th class="n">${B('Fiyat','Цена')}</th><th class="c">${B('Fatura','Счёт')}</th><th class="c">${B('Teslim Formu','Акт')}</th></tr></thead><tbody>`+
+    list.map(a=>`<tr class="r ${state.selAsset===a.id?'sel':''}" data-a="${E(a.id)}"><td>${E(a.id)}</td><td>${E(CATLBL[a.cat]||a.cat)}</td><td>${E(a.m)}</td><td class="c"><span class="tag ${a.st==='Kullanimda'?'y':a.st==='Stok'?'i':'g'}">${E(a.st)}</span></td><td>${E(a.who)}</td><td>${E((PEOPLE.find(p=>p.n===a.who)||{}).firma||'—')}</td><td>${E(a.loc)}</td><td class="n">${a.price?fmt(a.price)+' '+E(a.cur):''}</td><td class="c">${link(a.inv,'📄')}</td><td class="c">${link(a.frm,'✍')}</td></tr>`).join('')+'</tbody></table>';
+  }else{
+    const list=needList(),tot=list.filter(isOpen).reduce((s,x)=>s+x.try,0);
+    h=`<table><thead><tr><th>ID</th><th>${B('Personel','Сотрудник')}</th><th>${B('Departman','Отдел')}</th><th>${B('Kategori','Категория')}</th><th>${B('Malzeme','Наименование')}</th><th class="n">${B('Tutar (₺)','Сумма (₺)')}</th><th class="c">${B('Durum','Статус')}</th><th class="c">${B('Planlanan','План')}</th><th class="c">${B('Taslak','Проект')}</th></tr></thead><tbody>`+
+    list.map(x=>`<tr class="r ${state.selNeed===x.id?'sel':''}" data-i="${E(x.id)}"><td>${E(x.id)}</td><td>${E(x.who)}</td><td>${E(x.dep)}</td><td>${E(x.cat)}</td><td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${E(x.item)}">${E(x.item)}</td><td class="n">${fmt(x.try)}</td><td class="c"><span class="tag ${x.st==='Iptal'?'n':x.st==='Onaylandi'?'i':x.st==='Karsilandi'?'y':'w'}">${E(x.st)}</span></td><td class="c">${dtr(x.plan)}</td><td class="c">${!isOpen(x)?'':(inDraft(x.id)?'<span class="tag y">✔ '+TY[state.draft.find(q=>q.ref===x.id).type][0]+'</span>':`<button class="btn g" title="Taslağa öncelikli ekle / Добавить в проект как приоритетную" style="padding:3px 9px" onclick="addRef('${x.id}','prio')">➕ Öncelikli</button>`)}</td></tr>`).join('')+`</tbody></table><div style="padding:8px 14px;font-weight:700">${B('Toplam (yalnız açık)','Итого (только открытые)')} · ₺${fmt(tot)}</div>`;
+  }
+  el.innerHTML=h;
+  el.onclick=e=>{if(e.target.closest('button,a'))return;const r=e.target.closest('tr.r');if(!r)return;
+    if(r.dataset.i){state.selNeed=r.dataset.i;state.selAsset=null;state.sel=null;state.doc=0;render();return;}
+    if(r.dataset.n){state.sel=r.dataset.n;state.selAsset=null;state.selNeed=null;state.doc=0;}
+    if(r.dataset.a){const a=ASSETS.find(x=>x.id===r.dataset.a);state.selAsset=a.id;state.selNeed=null;state.sel=a.who||state.sel;state.doc=0;}
+    render();};
+}
+function needDocs(x){const d=[];(x.prof||[]).forEach(u=>d.push({t:'📑 Proforma',k:'Proforma / Проформа',u}));(x.inv||[]).forEach(u=>d.push({t:'📄 Fatura',k:'Fatura / Счёт',u}));(x.doc||[]).forEach(u=>d.push({t:'📎 Belge',k:'Belge / Документ',u}));return d;}
+function renderNeedDetail(x){const el=document.getElementById('detail'),sub=document.getElementById('selSub');sub.textContent=x.id;
+  const docs=needDocs(x),di=Math.min(state.doc,Math.max(0,docs.length-1)),cur=docs[di];
+  const url=(x.item.match(/https?:\/\/\S+/)||[])[0],name=x.item.replace(/https?:\/\/\S+/,'').trim();
+  const chips=docs.length?`<div class="docbar">${docs.map((d,i)=>`<span class="chip ${i===di?'on':''}" onclick="state.doc=${i};renderDetail()">${d.t}</span>`).join('')}</div>`:'';
+  const prev=cur?`<div class="doc"><div class="docfb">Önizleme yükleniyor… / Загрузка…</div><iframe loading="lazy" src="${E(cur.u.replace(/\/view.*$/,'/preview'))}"></iframe></div><div style="display:flex;justify-content:space-between;margin-top:5px;font-size:12px"><span style="color:var(--mut)">${cur.k}</span><a class="lk" target="_blank" href="${E(cur.u)}">Drive’da aç ↗ / Открыть</a></div>`:`<div class="doc"><div class="nodoc">${B('Bu ihtiyaç için yüklü proforma / fatura / belge yok','Нет загруженных проформ / счетов / документов')}</div></div>`;
+  el.innerHTML=`<div style="font-size:16px;font-weight:700">${E(x.id)} · ${E(x.cat)}</div><div style="font-size:12.5px;margin-top:2px">${E(name||x.item)}</div>
+   <div class="summ"><div class="s">${E(x.st)}</div>${x.who?`<div class="s">${E(x.who)}</div>`:''}<div class="s">${E(x.dep)}</div><div class="s"><b>${fmt(x.price)}</b> ${E(x.cur)}${x.cur!=='TRY'?' (₺'+fmt(x.try)+')':''}</div>${x.sup?`<div class="s">${E(x.sup)}</div>`:''}${x.pri?`<div class="s">${E(x.pri)}</div>`:''}${x.invno?`<div class="s">Fatura no: <b>${E(x.invno)}</b></div>`:''}${x.asset?`<div class="s">Varlık / Актив: <b>${E(x.asset)}</b></div>`:''}${x.plan?`<div class="s">Plan / План: <b>${E(dtr(x.plan))}</b></div>`:''}${x.ord?`<div class="s">Sipariş / Заказ: <b>${E(dtr(x.ord))}</b></div>`:''}</div>
+   ${url?`<div style="margin-top:6px;font-size:12px"><a class="lk" target="_blank" href="${E(url)}">Ürün bağlantısı ↗ / Ссылка на товар</a></div>`:''}
+   <div style="margin-top:6px;font-weight:700;font-size:12.5px">${B('Belgeler (proforma / fatura / belge)','Документы (проформа / счёт / документ)')}</div>`+chips+prev+
+   (isOpen(x)?`<div style="margin-top:8px">${(()=>{const d=state.draft.find(q=>q.ref===x.id);return (d?`<div style="margin-bottom:6px"><span class="tag y">✔ Taslakta: ${TY[d.type][0]} / ${TY[d.type][1]}</span></div>`:'')+['prio','change','cancel'].map(t=>`<button class="btn ${d&&d.type===t?'':'g'}" style="margin-right:5px" onclick="addRef('${x.id}','${t}')">${t==='prio'?'⭐':t==='change'?'✏':'✖'} ${TY[t][0]} / ${TY[t][1]}</button>`).join('')})()}</div>`:'');}
+function docsFor(p){const d=[],seen=new Set(),add=(t,k,u)=>{if(!seen.has(u)){seen.add(u);d.push({t,k,u});}};
+  const pp=PEOPLE.find(x=>x.n===p);
+  if(state.selAsset){const a=ASSETS.find(x=>x.id===state.selAsset);if(a){a.inv.forEach(u=>add('📄 '+a.id,'Fatura / Счёт',u));a.frm.forEach((u,i)=>add('✍ Form '+(i+1),'Teslim Formu / Акт',u));}return d;}
+  if(pp)pp.frm.forEach((u,i)=>add('✍ Form '+(i+1),'Teslim Formu / Акт',u));
+  assetsOf(p).forEach(a=>a.inv.forEach(u=>add('📄 '+a.id,'Fatura / Счёт',u)));return d;}
+function renderDetail(){
+  if(state.selNeed){const x=NEEDS.find(n=>n.id===state.selNeed);if(x)return renderNeedDetail(x);}
+  const el=document.getElementById('detail'),sub=document.getElementById('selSub');
+  const p=PEOPLE.find(x=>x.n===state.sel),a=state.selAsset&&ASSETS.find(x=>x.id===state.selAsset);
+  if(!p&&!a){el.innerHTML=`<div class="empty">${B('Soldaki listeden bir kayıt seçin.','Выберите запись в таблице.')}</div>`;return;}
+  const docs=docsFor(p?p.n:''),di=Math.min(state.doc,Math.max(0,docs.length-1)),cur=docs[di];
+  sub.textContent=p?(p.title||''):'';
+  let top='';
+  if(a)top=`<div style="font-size:16px;font-weight:700">${E(a.id)} · ${E(CATLBL[a.cat]||a.cat)}</div><div style="color:var(--mut);font-size:12px">${E(a.m)} · SN ${E(a.sn)}</div>
+   <div class="summ"><div class="s">${E(a.st)}</div><div class="s">${E(a.loc)}</div>${a.sup?`<div class="s">${E(a.sup)}</div>`:''}${a.price?`<div class="s"><b>${fmt(a.price)}</b> ${E(a.cur)}</div>`:''}${a.war?`<div class="s">Garanti / Гарантия: <b>${E(dtr(a.war))}</b></div>`:''}</div>`;
+  if(p){const by={};p.dev.forEach(d=>by[d.cat]=(by[d.cat]||0)+1);
+   top+=`<div style="font-size:${a?13:17}px;font-weight:700;${a?'margin-top:4px':''}">${E(p.n)}</div><div style="color:var(--mut);font-size:12px">${E(p.firma)} · ${E(p.dept)} · ${E(p.locs.join(', '))} · <b style="color:${p.durum==='Aktif'?'#2ECC9A':p.durum==='Beklemede'?'#F5C84B':'#FF5C6C'}">${p.durum} / ${STRU[p.durum]}</b></div>
+   ${a?'':`<div class="summ">${Object.keys(by).map(c=>`<div class="s"><b>${by[c]}</b> ${CATLBL[c]||c}</div>`).join('')||'<div class="s">Cihaz yok / Нет устройств</div>'}</div>`}`;}
+  const chips=docs.length?`<div class="docbar">${docs.map((d,i)=>`<span class="chip ${i===di?'on':''}" onclick="state.doc=${i};renderDetail()">${d.t}</span>`).join('')}</div>`:'';
+  const prev=cur?`<div class="doc"><div class="docfb">Önizleme yükleniyor… / Загрузка…<br>Açılmazsa “Drive’da aç” bağlantısını kullanın.</div><iframe loading="lazy" src="${E(cur.u.replace(/\/view.*$/,'/preview'))}"></iframe></div><div style="display:flex;justify-content:space-between;margin-top:5px;font-size:12px"><span style="color:var(--mut)">${cur.k}</span><a class="lk" target="_blank" href="${E(cur.u)}">Drive’da aç ↗ / Открыть</a></div>`:`<div class="doc"><div class="nodoc">${B('Bu kayıt için yüklü belge yok','Нет загруженных документов')}</div></div>`;
+  const list=p?`<div style="margin-top:8px;font-weight:700;font-size:12.5px">${B('Üzerine kayıtlı cihazlar','Закреплённые устройства')} (${p.dev.length})</div><div style="max-height:92px;overflow:auto">${p.dev.map(d=>`<div class="dev"><div>${E(d.id)} · ${E(CATLBL[d.cat]||d.cat)}</div><span>${E(d.m||'')}</span></div>`).join('')}</div>`:'';
+  const add=p?`<div style="margin-top:8px;font-weight:700;font-size:12.5px">${B('Taslağa ekle (yeni sipariş / personel ekipmanı)','Добавить в проект (закупка / оснащение)')}</div>
+   <div class="add"><select id="ntype">${['new','person'].map(t=>`<option value="${t}" ${(p.durum==='Beklemede'?'person':'new')===t?'selected':''}>${TY[t][0]} / ${TY[t][1]}</option>`).join('')}</select><select id="ncat">${CATS.map(c=>`<option value="${c}" ${c===(p.pc===0?'Dizustu Bilgisayar':p.mon===0?'Monitor':'')?'selected':''}>${CATLBL[c]} / ${CATRU[c]}</option>`).join('')}</select><div class="step"><button onclick="stepQ(-1)">−</button><b id="nq">${nq}</b><button onclick="stepQ(1)">+</button></div><input type="text" id="nnote" placeholder="Not / Примечание" style="flex:1;min-width:110px"><input type="number" id="nprice" min="0" step="any" placeholder="Birim fiyat / Цена за ед." style="width:130px"><select id="ncur"><option value="TRY">₺ TL</option><option value="USD">$ USD</option></select><select id="nkdv"><option value="Haric">KDV hariç / без НДС</option><option value="Dahil">KDV dahil / с НДС</option></select><button class="btn" onclick="addNeed()">Ekle / Добавить</button></div>`:'';
+  el.innerHTML=top+`<div style="margin-top:6px;font-weight:700;font-size:12.5px">${B('Belge önizleme','Просмотр документов')}</div>`+chips+prev+list+add;
+}
+const KDV=0.2;
+const fmt2=n=>(Number(n)||0).toLocaleString('tr-TR',{maximumFractionDigits:2});
+const SYM=c=>c==='USD'?'$':'₺';
+const money=(v,c)=>fmt2(v)+' '+SYM(c);
+const priceNet=x=>x.price?(x.kdv==='Dahil'?x.price/(1+KDV):x.price):0;
+const kdvTxt=x=>x.kdv==='Dahil'?'KDV dahil / с НДС':'KDV hariç / без НДС';
+function budget(){const r={TRY:0,USD:0},u=(window.__DATA.rates||{}).USD||0;
+  state.draft.filter(x=>!x.ref&&x.price).forEach(x=>{r[x.cur==='USD'?'USD':'TRY']+=priceNet(x)*x.q;});
+  const has=r.TRY>0||r.USD>0;
+  return {has,u,r,tryN:r.TRY+r.USD*u,usdN:u?r.USD+r.TRY/u:0};}
+function budgetHtml(){const b=budget();if(!b.has)return '';
+  const row=(lbl,n)=>`${lbl}: <b>${b.u?money(n*(lbl.includes('dahil')?1+KDV:1),'TRY')+' ≈ '+money(b.usdN*(lbl.includes('dahil')?1+KDV:1),'USD'):(b.r.TRY?money(b.r.TRY*(lbl.includes('dahil')?1+KDV:1),'TRY'):'')+(b.r.TRY&&b.r.USD?' + ':'')+(b.r.USD?money(b.r.USD*(lbl.includes('dahil')?1+KDV:1),'USD'):'')}</b>`;
+  return `<div class="hint" style="font-size:12px;color:#d9eaf5">${B('Yaklaşık bütçe','Примерный бюджет')} · ${row('KDV hariç / без НДС',b.tryN)} · ${row('KDV dahil / с НДС',b.tryN)}${b.u?` <span style="color:var(--mut)">(1 USD = ${fmt2(b.u)} ₺ · KDV %${KDV*100} / НДС ${KDV*100}%)</span>`:''}</div>`;}
+const TY={new:['Yeni sipariş','Новая закупка','#19B6FF'],person:['Personel ekipmanı','Оснащение сотрудника','#7C5CFF'],prio:['Öncelik','Приоритет','#F5C84B'],change:['Değişiklik','Изменение','#2ECC9A'],cancel:['İptal','Отмена','#FF5C6C']};
+const HINT={new:'Detay / Детали',person:'Model / özellik (ör. i5, 16GB) · Модель',prio:'Neden öncelikli? · Причина',change:'Ne değişecek? (adet, model, fiyat, ay) · Что изменить?',cancel:'İptal nedeni · Причина отмены'};
+let nq=1;function stepQ(d){nq=Math.max(1,nq+d);document.getElementById('nq').textContent=nq;}
+function addNeed(){const n=state.sel;if(!n)return;const c=document.getElementById('ncat').value,note=document.getElementById('nnote').value.trim(),type=document.getElementById('ntype').value;
+  const price=Math.max(0,Number(document.getElementById('nprice').value)||0),cur=document.getElementById('ncur').value,kdv=document.getElementById('nkdv').value;
+  const ex=state.draft.find(x=>!x.ref&&x.type===type&&x.n===n&&x.c===c&&x.note===note&&(x.price||0)===price&&x.cur===cur&&x.kdv===kdv);ex?ex.q+=nq:state.draft.push({type,n,c,q:nq,note,price,cur,kdv,pri:type==='person'?'Yüksek':'Normal'});nq=1;render();}
+function setPrice(i,v){state.draft[i].price=Math.max(0,Number(v)||0);render();}
+function setCur(i,v){state.draft[i].cur=v;render();}
+function setKdv(i,v){state.draft[i].kdv=v;render();}
+const inDraft=id=>state.draft.some(x=>x.ref===id);
+function addRef(id,type){type=type||'prio';const x=NEEDS.find(n=>n.id===id);if(!x)return;const ex=state.draft.find(d=>d.ref===id);
+  if(ex){ex.type=type;ex.pri=type==='prio'?'Yüksek':ex.pri;}else state.draft.push({type,ref:id,item:x.item,c:x.cat,q:1,n:x.who||x.dep,note:'',plan:x.plan,pri:type==='prio'?'Yüksek':'Normal'});render();}
+function setType(i,v){state.draft[i].type=v;render();}
+function setNote(i,v){state.draft[i].note=v;saveDraft();}
+function setQty(i,d){state.draft[i].q=Math.max(1,state.draft[i].q+d);render();}
+function setPri(i,v){state.draft[i].pri=v;saveDraft();}
+function delNeed(i){state.draft.splice(i,1);render();}
+function donut(parts){const tot=parts.reduce((s,p)=>s+p.v,0)||1;let a=0;const g=parts.map(p=>{const s=a/tot*360;a+=p.v;return `${p.c} ${s}deg ${a/tot*360}deg`}).join(',');return `<div class="ring" style="background:conic-gradient(${g})" data-c="${tot}"></div><div class="leg">${parts.map(p=>`<div class="ck2" onclick="${p.f}"><i style="background:${p.c}"></i>${p.l} <b style="color:#fff">${p.v}</b></div>`).join('')}</div>`;}
+function renderBars(base){
+  const as=slicerAssets(),nds=slicerNeeds();
+  const cnt={};CATS.forEach(c=>cnt[c]=0);as.forEach(a=>{if(cnt[a.cat]!==undefined)cnt[a.cat]++;});const mx=Math.max(1,...Object.values(cnt));
+  const st={Kullanimda:0,Stok:0};as.forEach(a=>{if(st[a.st]!==undefined)st[a.st]++;});
+  const ns={Bekleniyor:0,Onaylandi:0,Karsilandi:0,Iptal:0};nds.forEach(x=>{if(ns[x.st]!==undefined)ns[x.st]++;});
+  document.getElementById('bars').innerHTML=CATS.map(c=>`<div class="bar ck2" onclick="go('inv',{invCat:'${c}'})"><label>${CATLBL[c]} / ${CATRU[c]}</label><div class="t"><i style="width:${cnt[c]/mx*100}%"></i></div><b>${cnt[c]}</b></div>`).join('')+
+   `<div class="donuts"><div class="dn">${donut([{l:'Kullanımda / Исп.',v:st.Kullanimda,c:'#19B6FF',f:"go('inv',{invSt:'Kullanimda'})"},{l:'Stokta / Склад',v:st.Stok,c:'#7C5CFF',f:"go('inv',{invSt:'Stok'})"}])}</div><div class="dn">${donut([{l:'Bekleniyor / Ожид.',v:ns.Bekleniyor,c:'#F5C84B',f:"go('need',{nchip:'Bekleniyor'})"},{l:'Onaylandı / Утв.',v:ns.Onaylandi,c:'#2ECC9A',f:"go('need',{nchip:'Onaylandi'})"},{l:'Karşılandı / Закрыто',v:ns.Karsilandi,c:'#19B6FF',f:"go('need',{nchip:'Karsilandi'})"},{l:'İptal / Отм.',v:ns.Iptal,c:'#FF5C6C',f:"go('need',{nchip:'Iptal'})"}])}</div></div>`;
+}
+function renderDraft(){
+  const el=document.getElementById('needs');saveDraft();
+  const note=`${restored?`<div class="hint" style="color:#2ECC9A">✔ ${B('Önceki taslak geri yüklendi ('+restored+' işlem). Sayfa yenilense de kaybolmaz.','Предыдущий проект восстановлен ('+restored+'). Не пропадёт при обновлении страницы.')}</div>`:''}<div class="hint">${B('Taslak sisteme kaydedilmez: PDF alınıp yönetime gönderilir; karar sonrası siz sisteme işlersiniz. Mevcut kalemler tekrar girilmez, yalnızca işlem (öncelik/değişiklik/iptal) belirtilir.','Проект не сохраняется в системе: PDF отправляется руководству. Существующие позиции повторно не вносятся — указывается только действие.')}</div>`;
+  if(!state.draft.length){el.innerHTML=`<div class="empty">${B('Henüz işlem yok. Personelden “Taslağa ekle” (yeni sipariş / personel ekipmanı) veya İhtiyaç Listesi’nden bir kalem seçip Öncelik / Değişiklik / İptal ekleyin.','Действий нет. Добавьте закупку/оснащение сотрудника или действие по существующей заявке.')}</div>`+note;return;}
+  const cn=t=>state.draft.filter(x=>x.type===t).length;
+  el.innerHTML=`<div class="summ">${Object.keys(TY).map(t=>`<div class="s" style="border-color:${TY[t][2]}">${TY[t][0]} / ${TY[t][1]} <b>${cn(t)}</b></div>`).join('')}</div>
+  <table><thead><tr><th>${B('İşlem','Действие')}</th><th>${B('Personel / Kalem','Сотрудник / Позиция')}</th><th class="c">${B('Adet','Кол-во')}</th><th>${B('Öncelik','Приоритет')}</th><th>${B('Not','Примечание')}</th><th>${B('Birim fiyat','Цена за ед.')}</th><th></th></tr></thead><tbody>${state.draft.map((x,i)=>{const T=TY[x.type],isRef=!!x.ref;
+   const ts=isRef?`<select onchange="setType(${i},this.value)">${['prio','change','cancel'].map(t=>`<option value="${t}" ${x.type===t?'selected':''}>${TY[t][0]}</option>`).join('')}</select>`:`<span class="tag" style="background:${T[2]}33;color:${T[2]}">${T[0]}</span>`;
+   return `<tr><td>${ts}</td><td>${isRef?'🔗 '+E(x.item.slice(0,34))+'<br><small style="color:var(--mut)">'+E(x.ref)+' · '+E(x.n)+' · '+E(dtr(x.plan))+'</small>':E(x.n)+'<br><small style="color:var(--mut)">'+E(CATLBL[x.c]||x.c)+'</small>'}</td><td class="c">${isRef?'—':`<button class="btn g" style="padding:0 6px" onclick="setQty(${i},-1)">−</button> <b>${x.q}</b> <button class="btn g" style="padding:0 6px" onclick="setQty(${i},1)">+</button>`}</td><td>${x.type==='cancel'?'—':`<select onchange="setPri(${i},this.value)">${['Normal','Yüksek','Acil'].map(p=>`<option ${x.pri===p?'selected':''}>${p}</option>`).join('')}</select>`}</td><td><input type="text" value="${E(x.note)}" placeholder="${E(HINT[x.type])}" onchange="setNote(${i},this.value)" style="width:100%;min-width:150px"></td><td style="white-space:nowrap">${isRef?'—':`<input type="number" min="0" step="any" value="${x.price||''}" placeholder="0" style="width:84px" onchange="setPrice(${i},this.value)"> <select onchange="setCur(${i},this.value)"><option value="TRY" ${x.cur!=='USD'?'selected':''}>₺</option><option value="USD" ${x.cur==='USD'?'selected':''}>$</option></select> <select onchange="setKdv(${i},this.value)"><option value="Haric" ${x.kdv!=='Dahil'?'selected':''}>KDV hariç</option><option value="Dahil" ${x.kdv==='Dahil'?'selected':''}>KDV dahil</option></select>`}</td><td><button class="btn x" onclick="delNeed(${i})">✕</button></td></tr>`}).join('')}</tbody></table>`+budgetHtml()+note;
+}
+const priceCells=(x,q)=>x.price?`<td>${money(x.price,x.cur)}<br><small>${kdvTxt(x)}</small></td><td><b>${money(x.price*q,x.cur)}</b><br><small>${kdvTxt(x)}</small></td>`:'<td>—</td><td>—</td>';
+const prT=p=>p==='Acil'?'Acil / Срочно':p==='Yüksek'?'Yüksek / Высокий':'Normal';
+function printBudget(){const b=budget();if(!b.has)return '';
+  const g=1+KDV,line=(lbl,k)=>`<tr><td style="text-align:left"><b>${lbl}</b></td><td>${b.u?money(b.tryN*k,'TRY'):(b.r.TRY?money(b.r.TRY*k,'TRY'):'—')}</td><td>${b.u?money(b.usdN*k,'USD'):(b.r.USD?money(b.r.USD*k,'USD'):'—')}</td></tr>`;
+  return `<table style="width:auto;margin:12px 0 0 auto;font-size:10pt"><thead><tr><th style="text-align:left">Примерный бюджет / Yaklaşık bütçe</th><th>TL ₺</th><th>USD $</th></tr></thead><tbody>${line('Без НДС / KDV hariç',1)}${line('С НДС / KDV dahil (%'+KDV*100+')',g)}</tbody></table><div style="font-size:8.5pt;text-align:right;margin-top:3px">${b.u?'1 USD = '+fmt2(b.u)+' ₺ · ':''}Цены без НДС пересчитаны; ориентировочно. / Fiyatlar tahminidir.</div>`;}
+function printNeeds(){
+  if(!state.draft.length){alert('Önce taslağa işlem ekleyin. / Сначала добавьте действия.');return;}
+  const ps=document.getElementById('pmonth'),m=ps.selectedOptions[0].dataset.l;let i=0;
+  const sec=(t,rows)=>rows.length?`<tr><td colspan="9" style="background:#e7eef3;font-weight:700">${TY[t][1].toUpperCase()} / ${TY[t][0].toUpperCase()} (${rows.length})</td></tr>`+rows.join(''):'';
+  const newRows=t=>{const g={};state.draft.filter(x=>x.type===t).forEach(x=>{const k=[x.c,x.price||0,x.cur||'TRY',x.kdv||'Haric'].join('|');(g[k]=g[k]||[]).push(x);});
+    return Object.keys(g).map(k=>{const a=g[k],c=a[0].c,q=a.reduce((s,x)=>s+x.q,0),pr=a.some(x=>x.pri==='Acil')?'Acil':a.some(x=>x.pri==='Yüksek')?'Yüksek':'Normal';
+      return `<tr><td>${++i}</td><td>${TY[t][1]}<br>${TY[t][0]}</td><td>${E(CATRU[c]||'')}<br>${E(CATLBL[c]||c)}</td><td>${E(CATLBL[c]||c)} / ${E(CATRU[c]||'')}</td><td><b>${q}</b> шт/adet</td>${priceCells(a[0],q)}<td>${prT(pr)}</td><td>${E(a.map(x=>x.n+' ×'+x.q+(x.note?' ('+x.note+')':'')).join('; '))}</td></tr>`;});};
+  const refRows=t=>state.draft.filter(x=>x.type===t).map(x=>`<tr><td>${++i}</td><td>${TY[t][1]}<br>${TY[t][0]}</td><td>${E(x.c)}</td><td>${E(x.item)}</td><td>—</td><td>—</td><td>—</td><td>${t==='cancel'?'—':prT(x.pri)}</td><td><b>🔗 ${E(x.ref)}</b> · ${E(x.n)}<br>Önceki plan / Прежний план: ${E(dtr(x.plan))}${t==='cancel'?'':' → '+E(m)}<br><i>${t==='cancel'?'Kayıt İptal edilecek. / Заявка будет отменена.':t==='change'?'Mevcut kayıt güncellenecek. / Обновить существующую запись.':'Yeniden girilmeyecek; öncelik/dönem güncellenecek. / Повторно не вносить.'}</i>${x.note?'<br>'+E(x.note):''}</td></tr>`);
+  document.getElementById('needsPrint').innerHTML=`<div style="font-size:14pt;font-weight:700;text-align:center;margin-bottom:6px">СТС - ПРОЕКТ АККУЮ - ПРОЕКТ ЗАЯВКИ И РЕШЕНИЙ ПО ЗАКУПКАМ</div><div style="font-size:12pt;text-align:center;margin-bottom:10px">STS - AKKUYU PROJESİ - SATIN ALMA İHTİYAÇ VE KARAR TASLAĞI</div>
+  <div style="display:flex;justify-content:space-between;margin-bottom:10px;font-size:10.5pt"><span><b>Плановый месяц / Planlanan Ay:</b> ${E(m)}</span><span><b>Подготовил / Hazırlayan:</b> BT / IT</span><span><b>Дата / Tarih:</b> ${today}</span></div>
+  <table><thead><tr><th>№<br>Sıra</th><th>Действие<br>İşlem</th><th>Категория<br>Kategori</th><th>Наименование<br>Ürün</th><th>Кол-во<br>Miktar</th><th>Цена за ед.<br>Birim fiyat</th><th>Сумма<br>Tutar</th><th>Приоритет<br>Öncelik</th><th>Примечание / Not</th></tr></thead><tbody>${sec('new',newRows('new'))}${sec('person',newRows('person'))}${sec('prio',refRows('prio'))}${sec('change',refRows('change'))}${sec('cancel',refRows('cancel'))}</tbody></table>${printBudget()}
+  <div style="display:flex;justify-content:space-between;margin-top:46px;font-size:10.5pt"><div style="width:42%;border-top:1px solid #000;padding-top:4px;text-align:center">Утверждающий / Onaylayan</div><div style="width:42%;border-top:1px solid #000;padding-top:4px;text-align:center">Подпись, дата / İmza, tarih</div></div>`;
+  document.body.className='print-needs';doPrint();
+}
+function toggleDraft(on){const d=document.getElementById('draftPan'),f=on===undefined?!d.classList.contains('full'):on;d.classList.toggle('full',f);document.getElementById('expBtn').textContent=f?'⤡':'⤢';}
+addEventListener('keydown',e=>{if(e.key==='Escape')toggleDraft(false);});addEventListener('beforeprint',()=>toggleDraft(false));
+function doPrint(){try{window.print();}catch(e){alert('Yazdırma açılamadı: Ctrl+P ile "PDF olarak kaydet" seçin. / Не удалось открыть печать: нажмите Ctrl+P и выберите «Сохранить как PDF».');}}
+function printAll(){document.body.className='print-all';fit(true);doPrint();setTimeout(()=>fit(),300);}
+function fit(print){const s=print?Math.min(1122/1800,793/1000):Math.min(innerWidth/1800,innerHeight/1000);document.getElementById('canvas').style.transform=`scale(${s})`;
+  const st=document.getElementById('stage');st.style.height=print?(1000*s)+'px':'100vh';st.style.width=print?(1800*s)+'px':'100vw';}
+addEventListener('resize',()=>fit());addEventListener('beforeprint',()=>{if(document.body.className==='print-all')fit(true)});addEventListener('afterprint',()=>{document.body.className='print-all';fit();});
+const SK='sts-rapor-taslak-'+META.raporId;let restored=0;
+(function(){const sel=document.getElementById('pmonth');sel.innerHTML=window.__DATA.months.map(m=>`<option value="${m.v}" data-l="${E(m.l)}">${E(m.t)}</option>`).join('');})();
+function saveDraft(){try{localStorage.setItem(SK,JSON.stringify({draft:state.draft,month:document.getElementById('pmonth').value,t:Date.now()}));}catch(e){}}
+function loadDraft(){try{const v=JSON.parse(localStorage.getItem(SK)||'null');if(v&&v.draft&&v.draft.length){state.draft=v.draft;restored=v.draft.length;if(v.month)document.getElementById('pmonth').value=v.month;}}catch(e){}}
+function clearDraft(){if(!state.draft.length||confirm('Taslaktaki tüm işlemler silinsin mi? / Удалить все действия из проекта?')){state.draft=[];restored=0;try{localStorage.removeItem(SK);}catch(e){}render();}}
+function exportDraft(){const b=new Blob([JSON.stringify({draft:state.draft,month:document.getElementById('pmonth').value},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='ihtiyac-taslak-'+today.replace(/\./g,'-')+'.json';a.click();}
+function importDraft(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{const v=JSON.parse(t);if(Array.isArray(v.draft)){state.draft=v.draft;if(v.month)document.getElementById('pmonth').value=v.month;render();}}catch(e){alert('Dosya okunamadı / Не удалось прочитать файл');}});inp.value='';}
+addEventListener('beforeunload',e=>{if(state.draft.length){saveDraft();e.preventDefault();e.returnValue='';}});
+document.getElementById('pmonth').addEventListener('change',saveDraft);
+loadDraft();
+
+fit();render();
+
+// ---- IT'ye gönder ----
+const EXPIRED=new Date().toISOString().slice(0,10)>META.expires;
+document.getElementById('sender').value=localStorage.getItem('sts-rapor-sender')||'';
+if(EXPIRED){const b=document.getElementById('sendBtn');b.disabled=true;b.textContent='⏰ Süre doldu / Срок истёк';}
+function toast(msg,ms){const t=document.getElementById('toast');t.innerHTML=msg;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',ms||6000);}
+const PRI_OUT={Normal:'Normal','Yüksek':'Yuksek',Acil:'Acil'};
+function buildPayload(){
+  const sender=document.getElementById('sender').value.trim(),sel=document.getElementById('pmonth').selectedOptions[0];
+  return {raporId:META.raporId,gonderen:sender,planAy:sel.value+' | '+sel.dataset.l,items:state.draft.map(x=>({tur:x.type,ihtiyacId:x.ref||'',personel:x.n||'',kategori:x.c||'',adet:x.q,oncelik:PRI_OUT[x.pri]||'Normal',aciklama:x.ref?x.item:'',not:x.note||'',fiyat:x.ref?0:(x.price||0),paraBirimi:x.cur||'TRY',kdv:x.kdv||'Haric'}))};
+}
+function downloadForIT(p){const b=new Blob([JSON.stringify({format:'sts-yonetim-istek-v1',...p},null,1)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='IT-istek-'+META.raporId+'-'+today.replace(/\./g,'-')+'.json';a.click();}
+async function sendToIT(){
+  if(!state.draft.length){toast('Önce taslağa işlem ekleyin. / Сначала добавьте действия.');return;}
+  const sender=document.getElementById('sender').value.trim();
+  if(!sender){toast('Adınızı yazın. / Укажите имя.');document.getElementById('sender').focus();return;}
+  localStorage.setItem('sts-rapor-sender',sender);
+  if(!confirm('Taslaktaki '+state.draft.length+' işlem IT\'ye gönderilsin mi?\n\nОтправить '+state.draft.length+' действий в IT?'))return;
+  const btn=document.getElementById('sendBtn');btn.disabled=true;const old=btn.innerHTML;btn.textContent='...';
+  const p=buildPayload();
+  try{
+    const res=await fetch(META.endpoint,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'yonetimIstekGonder',data:{...p,auth:window.__AUTH}})});
+    const j=await res.json();
+    if(j.error)throw new Error(j.error);
+    state.draft=[];restored=0;saveDraft();render();
+    toast('✔ IT\'ye gönderildi: <b>'+j.paketId+'</b>'+(j.duplicate?' (aynı içerik daha önce gönderilmişti)':'')+'<br>Отправлено в IT.',9000);
+  }catch(e){
+    const net=/fetch|network|Failed/i.test(String(e.message));
+    if(net){downloadForIT(p);toast('İnternet/bağlantı hatası. İstekler dosya olarak indirildi: IT\'ye iletin. / Нет связи — файл скачан, передайте его в IT.',12000);}
+    else toast('Gönderilemedi / Не отправлено: '+E(e.message),10000);
+  }finally{btn.disabled=EXPIRED;btn.innerHTML=old;}
+}
+</script>
+
+</body></html>

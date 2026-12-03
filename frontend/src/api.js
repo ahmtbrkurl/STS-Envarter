@@ -111,6 +111,13 @@ export const api = {
   talepLogin: (sifre) => getPublic('talepLogin', { sifre }),
   talepGonder: (sifre, items) => post('talepGonder', { sifre, items }),
   getPersonelTalepleri: () => get('personelTalepleri'),
+  // Yonetim Raporu (HTML) ve Yonetim Istekleri
+  getYonetimRaporlari: () => get('yonetimRaporlari'),
+  getYonetimIstekleri: () => get('yonetimIstekleri'),
+  yonetimRaporKaydet: (data, user) => postRaw({ action: 'yonetimRaporKaydet', data, user }),
+  yonetimRaporDurum: (id, durum, user) => postRaw({ action: 'yonetimRaporDurum', id, data: { durum }, user }),
+  yonetimIstekDurum: (id, durum, sonuc, user) => postRaw({ action: 'yonetimIstekDurum', id, data: { durum, sonuc }, user }),
+  yonetimIstekDosyadanYukle: (data, user) => postRaw({ action: 'yonetimIstekDosyadanYukle', data, user }),
   getNetworkRows: (table) => get('networkRows', { table }),
   createNetworkRow: (table, row) => post('createNetworkRow', { table, row }),
   updateNetworkRow: (table, id, row) => postRaw({ action: 'updateNetworkRow', id, data: { table, row } }),

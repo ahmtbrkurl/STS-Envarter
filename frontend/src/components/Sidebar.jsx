@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from '../api';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLang, LANGS, LANG_LABELS } from '../i18n.jsx';
@@ -7,7 +8,18 @@ export default function Sidebar() {
   const { userName, logout } = useAuth();
   const { lang, setLang, t } = useLang();
   const location = useLocation();
+  const [mgmtOpen, setMgmtOpen] = useState(location.pathname.startsWith('/yonetim'));
+  const [pendingReq, setPendingReq] = useState(0);
   const [networkOpen, setNetworkOpen] = useState(location.pathname.startsWith('/ag-altyapisi'));
+
+  // Yonetim'den gelen bekleyen istek sayisi (rozet) - hata/cevrimdisi durumunda sessizce gec.
+  useEffect(() => {
+    let alive = true;
+    const poll = () => api.getYonetimIstekleri().then((r) => { if (alive) setPendingReq(r.filter((x) => x.Durum === 'Bekliyor').length); }).catch(() => {});
+    poll();
+    const iv = setInterval(poll, 120000);
+    return () => { alive = false; clearInterval(iv); };
+  }, [location.pathname]);
 
   const links = [
     { to: '/', label: t('nav_dashboard'), icon: '◧', end: true },
@@ -25,6 +37,11 @@ export default function Sidebar() {
     { to: '/gunluk', label: t('nav_logs'), icon: '🗒' },
     { to: '/yedekleme', label: t('nav_backup'), icon: '💾' },
     { to: '/ayarlar', label: t('nav_settings'), icon: '⚙' }
+  ];
+
+  const mgmtSubLinks = [
+    { to: '/yonetim/rapor', label: t('nav_mgmt_report') },
+    { to: '/yonetim/istekler', label: t('nav_mgmt_requests'), badge: pendingReq }
   ];
 
   const networkSubLinks = [
@@ -59,6 +76,28 @@ export default function Sidebar() {
         >
           <span aria-hidden="true">{l.icon}</span>
           {l.label}
+        </NavLink>
+      ))}
+
+      <button
+        className="nav-link"
+        onClick={() => setMgmtOpen((v) => !v)}
+        style={{ width: '100%', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'inherit' }}
+      >
+        <span aria-hidden="true">🏛</span>
+        {t('nav_management')}
+        {pendingReq > 0 && <span className="badge badge-red" style={{ marginLeft: 6 }}>{pendingReq}</span>}
+        <span aria-hidden="true" style={{ marginLeft: 'auto' }}>{mgmtOpen ? '▾' : '▸'}</span>
+      </button>
+      {mgmtOpen && mgmtSubLinks.map((l) => (
+        <NavLink
+          key={l.to}
+          to={l.to}
+          className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}
+          style={{ paddingLeft: 34, fontSize: 13 }}
+        >
+          {l.label}
+          {l.badge > 0 && <span className="badge badge-red" style={{ marginLeft: 'auto' }}>{l.badge}</span>}
         </NavLink>
       ))}
 
