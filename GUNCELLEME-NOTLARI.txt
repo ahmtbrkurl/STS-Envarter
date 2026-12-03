@@ -95,3 +95,9 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Ilk kurulum (tek seferlik): .\GUNCELLE.ps1 -ClaspKur  (Apps Script API acik olmali; Script ID ve Web App Deployment ID sorulur)
 - Sonraki her guncelleme: zip'i ac, sonra  .\GUNCELLE.ps1 -Mesaj "aciklama"
 - Not: PowerShell'de "npm" yerine "npm.cmd" kullanilir (yoksa 'Select an app to open npm' penceresi cikar).
+
+=== YONETIM HTML: ay, PDF, duzenleme (2026-12-03, 4. surum) ===
+- Planlanan Ay listesi artik MEVCUT aydan baslar (once sonraki aydan basliyordu).
+- PDF'in son sayfasindaki siyah alan giderildi (yazdirmada sayfa arka plani beyaz; imza blogu tek parca).
+- Taslaktaki girdiler duzenlenebilir: islem turu (Yeni siparis/Personel ekipmani), kategori, personel adi (listeden veya serbest),
+  adet, fiyat, not; Stoktan atamada cihaz ve personel degistirilebilir. Stoktan atama satirinda yanlis gorunen islem listesi duzeltildi.

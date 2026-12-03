@@ -47,7 +47,7 @@ async function kdf(pin, salt, bits) {
 // Raporun sonraki 12 ayi (planlanan ay secimi icin).
 export function buildMonths(from = new Date()) {
   const out = [];
-  for (let i = 1; i <= 12; i++) {
+  for (let i = 0; i < 12; i++) {
     const d = new Date(from.getFullYear(), from.getMonth() + i, 1);
     const y = d.getFullYear(), m = d.getMonth();
     out.push({ v: `${y}-${String(m + 1).padStart(2, '0')}`, t: `${y} ${MONTHS_TR[m]}`, l: `${y} ${MONTHS_TR[m].toLocaleUpperCase('tr-TR')} / ${MONTHS_RU[m]} ${y}` });
