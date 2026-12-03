@@ -89,3 +89,9 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Istek Listesi'nde Onayla: cihazin GUNCEL durumuna bakilir; hala Stok ve bossa onayla sorulur ve cihaz personele atanir
   (Durum=Kullanimda, AtananKisi, AtamaTarihi; Hareketler kaydi normal atama gibi tutulur). Baskasina atanmis/stokta degilse UYARI verir, degistirmez.
 - Apps Script: Code.gs'i yapistirip YENI SURUM yayinlayin (yeni islem turu 'stock' kabul edilir).
+
+=== TEK KOMUT GUNCELLEME: GUNCELLE.ps1 ===
+- Proje kokune GUNCELLE.ps1 eklendi: Apps Script (bulut, clasp ile) + site (npm.cmd run deploy) + git push tek komutta.
+- Ilk kurulum (tek seferlik): .\GUNCELLE.ps1 -ClaspKur  (Apps Script API acik olmali; Script ID ve Web App Deployment ID sorulur)
+- Sonraki her guncelleme: zip'i ac, sonra  .\GUNCELLE.ps1 -Mesaj "aciklama"
+- Not: PowerShell'de "npm" yerine "npm.cmd" kullanilir (yoksa 'Select an app to open npm' penceresi cikar).

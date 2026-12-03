@@ -8,3 +8,6 @@ desktop.ini
 frontend/.env.development.local
 
 vite.config.js.timestamp-*
+apps-script/.clasp.json
+apps-script/.deploy-id
+apps-script/.backend-name
