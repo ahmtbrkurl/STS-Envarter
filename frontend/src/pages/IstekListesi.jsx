@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useLang, translateCategory } from '../i18n.jsx';
 import { PRE_ORDER, ORDERED_OPEN } from '../needStatus.js';
 
-const TYPE_BADGE = { new: 'badge-blue', person: 'badge-purple', prio: 'badge-amber', change: 'badge-accent', cancel: 'badge-red' };
+const TYPE_BADGE = { new: 'badge-blue', person: 'badge-purple', prio: 'badge-amber', change: 'badge-accent', cancel: 'badge-red', stock: 'badge-amber' };
 const ST_BADGE = { Bekliyor: 'badge-amber', Onaylandi: 'badge-accent', Reddedildi: 'badge-gray', Uyarili: 'badge-red' };
 
 // "2027-01 | 2027 OCAK / ЯНВАРЬ 2027" -> "2027-01-01"
@@ -79,6 +79,16 @@ export default function IstekListesi() {
         if (res.id) ids.push(res.id); else if (res.queued) throw new Error('Internet yok, islem yapilamadi.');
       }
       return { ok: true, sonuc: ids.join(', ') + ' ' + t('yon_created') };
+    }
+    if (r.Tur === 'stock') {
+      // Guncel envanteri cek: cihaz hala stokta ve bos mu?
+      const inv = await api.getInventory();
+      const a = inv.find((x) => x.ID === r.IhtiyacID);
+      if (!a) return { warn: t('yon_stock_missing') };
+      if (a.Durum !== 'Stok' || a.AtananKisi) return { warn: `${t('yon_stock_taken')} (${a.Durum}${a.AtananKisi ? ' · ' + a.AtananKisi : ''})` };
+      if (!window.confirm(`${a.ID} — ${[a.Marka, a.Model].filter(Boolean).join(' ')}\n→ ${r.PersonelAdi}\n\n${t('yon_confirm_stock')}`)) return { skipped: true };
+      await api.updateAsset(a.ID, { AtananKisi: r.PersonelAdi, Durum: 'Kullanimda', AtamaTarihi: new Date().toISOString().slice(0, 10) }, userName);
+      return { ok: true, sonuc: `${a.ID} → ${r.PersonelAdi}` };
     }
     if (!need) return { warn: t('yon_missing_need') };
     if (r.Tur === 'prio') {

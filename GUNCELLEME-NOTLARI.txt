@@ -81,3 +81,11 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
   (orijinal tutar Aciklama'ya yazilir).
 - Apps Script: Code.gs'i yapistirip YENI SURUM yayinlayin (yeni kolonlar Sifreli, Pin, Fiyat, ParaBirimi, KdvDurumu otomatik eklenir).
 - Not: eski surumle uretilmis raporlar calismaya devam eder.
+
+=== YONETIM: STOKTAN ATAMA (2026-12-03, 3. surum) ===
+- HTML rapordaki taslakta yeni islem turu "Stoktan atama / Выдача со склада": envanterde Durum=Stok olan cihazlardan biri secilip
+  secili personele atanmak uzere taslaga eklenir (satin alma yok). PDF'te ayri bolum olarak gorunur.
+- Yeni siparis / personel ekipmani eklerken secilen kategoride stokta cihaz varsa turuncu uyari cikar ("Stokta 1 adet ... var (IT-0006)").
+- Istek Listesi'nde Onayla: cihazin GUNCEL durumuna bakilir; hala Stok ve bossa onayla sorulur ve cihaz personele atanir
+  (Durum=Kullanimda, AtananKisi, AtamaTarihi; Hareketler kaydi normal atama gibi tutulur). Baskasina atanmis/stokta degilse UYARI verir, degistirmez.
+- Apps Script: Code.gs'i yapistirip YENI SURUM yayinlayin (yeni islem turu 'stock' kabul edilir).

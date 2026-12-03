@@ -1947,7 +1947,7 @@ function generateTalepSifresi_() {
 // hicbir kayit degismez.
 const YONETIM_RAPOR_HEADERS = ['RaporID', 'AuthHash', 'OlusturmaTarihi', 'SonKullanma', 'Durum', 'Olusturan', 'Aciklama', 'HataliDeneme', 'SonGonderim', 'GonderimSayisi', 'Sifreli', 'Pin'];
 const YONETIM_ISTEK_HEADERS = ['ID', 'PaketID', 'PaketHash', 'RaporID', 'Gonderen', 'GonderimTarihi', 'PlanAy', 'Tur', 'IhtiyacID', 'PersonelAdi', 'Kategori', 'Adet', 'Oncelik', 'Aciklama', 'Not', 'Fiyat', 'ParaBirimi', 'KdvDurumu', 'Durum', 'IslemTarihi', 'Sonuc', 'Kaynak'];
-const YONETIM_TURLER = ['new', 'person', 'prio', 'change', 'cancel'];
+const YONETIM_TURLER = ['new', 'person', 'prio', 'change', 'cancel', 'stock'];
 const YONETIM_LIMITS = { perHour: 5, perDay: 20, maxItems: 100, maxText: 500 };
 
 // Yonetim sheet'lerinde TUM hucreler duz metin: tarih/saat metni Date'e, "1" sayiya
@@ -2045,6 +2045,8 @@ function normalizeYonetimItems_(items) {
     if (YONETIM_TURLER.indexOf(tur) === -1) throw new Error('Gecersiz islem turu.');
     const ihtiyacId = yonetimSafeCell_(it.ihtiyacId, 20);
     if (['prio', 'change', 'cancel'].indexOf(tur) !== -1 && !/^IHT-\d{1,6}$/.test(ihtiyacId)) throw new Error('Mevcut kalem icin gecerli ihtiyac ID gerekli.');
+    // stock: IhtiyacID alanina stoktaki envanter cihazinin ID'si (orn. IT-0006) yazilir.
+    if (tur === 'stock' && !/^[A-Za-z]{1,6}-\d{1,6}$/.test(ihtiyacId)) throw new Error('Stoktan atama icin gecerli cihaz ID gerekli.');
     return {
       Tur: tur, IhtiyacID: ihtiyacId, PersonelAdi: yonetimSafeCell_(it.personel, 120), Kategori: yonetimSafeCell_(it.kategori, 60),
       Adet: Math.max(1, Math.min(999, parseInt(it.adet, 10) || 1)), Oncelik: ['Normal', 'Yuksek', 'Acil'].indexOf(it.oncelik) !== -1 ? it.oncelik : 'Normal',
