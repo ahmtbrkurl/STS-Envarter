@@ -167,6 +167,10 @@ app.get('/', async (req, res) => {
         return jsonOut(res, await helpers.getPersonelTalepleri());
       case 'networkRows':
         return jsonOut(res, await helpers.getNetworkRows(req.query.table));
+      case 'yonetimRaporlari':
+        return jsonOut(res, await helpers.getYonetimRaporlari());
+      case 'yonetimIstekleri':
+        return jsonOut(res, await helpers.getYonetimIstekleri());
       default:
         return notPorted(res, action);
     }
