@@ -102,10 +102,10 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Taslaktaki girdiler duzenlenebilir: islem turu (Yeni siparis/Personel ekipmani), kategori, personel adi (listeden veya serbest),
   adet, fiyat, not; Stoktan atamada cihaz ve personel degistirilebilir. Stoktan atama satirinda yanlis gorunen islem listesi duzeltildi.
 
-=== MALZEME GIRIS/CIKIS EXCEL: FATURALAR (2026-12-16) ===
-- Secili cihazlar Excel'e aktarilirken ilgili faturalar da eklenir:
-  * Ana sayfada yeni sutunlar: Fatura No, Fatura Tarih, Fatura Link (tiklanabilir ilk belge; birden fazlaysa "+N" yazar).
-  * Yeni "Faturalar" sayfasi: cihaz basina her fatura/proforma/cihaz kaydi belgesi icin bir satir (No, tedarikci, tarih, tutar, para birimi,
-    odeme durumu, tiklanabilir belge linki).
-- Kaynak: cihaz kaydindaki FaturaLink + cihaza bagli ihtiyac satirlarinin (BaglantiliVarlikID) faturasi (Faturalar sayfasi) ve ProformaLink.
+=== MALZEME GIRIS/CIKIS EXCEL: FATURALAR + TABLO + OZET (2026-12-16) ===
+- Secili cihazlar Excel'e aktarilirken tek sayfada, gercek Excel TABLOSU olarak olusur (renkli baslik, seritli satirlar, filtre/siralama).
+- Her cihaz icin Fatura No / Fatura Tarih sutunlari + Fatura-1, Fatura-2... (ayri hucrelerde, tiklanabilir belge linki) + Proforma-1...
+  Ayni faturanin birden cok belgesi "A-2026/55 (1/2)" seklinde gosterilir.
+- Kaynak: cihaz kaydindaki FaturaLink + cihaza bagli ihtiyac satirlarinin (BaglantiliVarlikID) faturasi ve ProformaLink.
+- Altta kategoriye gore adet tablosu ve "Toplam kalem sayisi" toplam satiri.
 - Belgelerin kendisi (PDF) Excel'e gomulmez; Drive linkleri tiklanabilir olarak eklenir.

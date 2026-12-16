@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import * as XLSX from 'xlsx';
+import ExcelJS from 'exceljs';
 import { api } from '../api';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useLang } from '../i18n.jsx';
@@ -87,11 +87,6 @@ export default function MalzemeGirisCikis() {
         ID: t('col_id'), Kategori: t('col_category'), Marka: t('col_brand'), Model: t('col_model'),
         SeriNo: t('col_serial'), Renk: t('col_color'), AtananKisi: t('col_assigned')
       };
-      const rows = chosen.map((a) => {
-        const row = {};
-        EXPORT_COLUMNS.forEach((c) => { row[exportLabels[c]] = a[c] || ''; });
-        return row;
-      });
       // Ilgili fatura / proforma belgeleri (yuklenemezse export yine de calisir)
       let invRows = [];
       let invWarn = '';
@@ -99,45 +94,117 @@ export default function MalzemeGirisCikis() {
         const [needs, faturalar] = await Promise.all([api.getNeeds(), api.getFaturalar()]);
         invRows = buildInvoiceRows(chosen, needs, faturalar);
       } catch (e) {
-        invWarn = ' (' + t('stock_inv_load_fail') + ')';
+        invWarn = t('stock_inv_load_fail');
       }
-      const byAsset = {};
-      invRows.forEach((r) => { (byAsset[r.asset.ID] = byAsset[r.asset.ID] || []).push(r); });
-      const invCols = [t('col_invoice') + ' No', t('col_invoice') + ' ' + t('col_date'), t('col_invoice_link')];
-      chosen.forEach((a, i) => {
-        const list = byAsset[a.ID] || [];
-        rows[i][invCols[0]] = [...new Set(list.map((r) => r.no).filter(Boolean))].join(', ');
-        rows[i][invCols[1]] = [...new Set(list.map((r) => r.date).filter(Boolean))].join(', ');
-        const withUrl = list.filter((r) => r.url);
-        rows[i][invCols[2]] = withUrl.length ? t('col_invoice_view') + (withUrl.length > 1 ? ' (+' + (withUrl.length - 1) + ' → ' + t('stock_inv_sheet') + ')' : '') : '';
+      // Cihaz basina belgeler: Fatura (fatura + cihaz kaydi linki) ve Proforma ayri sutun gruplari.
+      const docsOf = (a, proforma) => invRows.filter((r) => r.asset.ID === a.ID && r.url && (r.type === 'proforma') === proforma);
+      const invDocs = chosen.map((a) => docsOf(a, false));
+      const proDocs = chosen.map((a) => docsOf(a, true));
+      const maxInv = Math.max(0, ...invDocs.map((d) => d.length));
+      const maxPro = Math.max(0, ...proDocs.map((d) => d.length));
+      const noOf = (a) => [...new Set(invRows.filter((r) => r.asset.ID === a.ID && r.type !== 'proforma' && r.no).map((r) => r.no))].join(', ');
+      const dateOf = (a) => [...new Set(invRows.filter((r) => r.asset.ID === a.ID && r.type !== 'proforma' && r.date).map((r) => r.date))].join(', ');
+      const heads = [
+        ...EXPORT_COLUMNS.map((c) => exportLabels[c]),
+        t('col_invoice') + ' No', t('col_invoice') + ' ' + t('col_date'),
+        ...Array.from({ length: maxInv }, (_, i) => t('col_invoice') + '-' + (i + 1)),
+        ...Array.from({ length: maxPro }, (_, i) => 'Proforma-' + (i + 1))
+      ];
+      const dataRows = [];
+      const links = []; // { r (0-tabanli veri satiri), c (0-tabanli sutun), url }
+      chosen.forEach((a, ri) => {
+        const row = EXPORT_COLUMNS.map((c) => a[c] || '');
+        row.push(noOf(a), dateOf(a));
+        const put = (docs, count) => {
+          for (let i = 0; i < count; i++) {
+            const d = docs[i];
+            if (!d) { row.push(''); continue; }
+            links.push({ r: ri, c: row.length, url: d.url });
+            const same = docs.filter((x) => x.no === d.no);
+            const label = d.no || t('col_invoice_view');
+            row.push(d.no && same.length > 1 ? label + ' (' + (same.indexOf(d) + 1) + '/' + same.length + ')' : label);
+          }
+        };
+        put(invDocs[ri], maxInv);
+        put(proDocs[ri], maxPro);
+        dataRows.push(row);
       });
-      const ws = XLSX.utils.json_to_sheet(rows);
-      ws['!cols'] = [...EXPORT_COLUMNS, 'a', 'b', 'c'].map((_, i) => ({ wch: i >= EXPORT_COLUMNS.length ? 22 : 20 }));
-      const linkCol = EXPORT_COLUMNS.length + 2;
-      chosen.forEach((a, i) => {
-        const first = (byAsset[a.ID] || []).find((r) => r.url);
-        const cell = ws[XLSX.utils.encode_cell({ r: i + 1, c: linkCol })];
-        if (first && cell) cell.l = { Target: first.url, Tooltip: first.url };
-      });
-      const wb = XLSX.utils.book_new();
-      // Excel sayfa adlarinda : \ / ? * [ ] karakterleri yasaktir - "Malzeme Giris/Cikis"
+
+      // Gercek Excel TABLOSU (basliklar renkli, satirlar seritli, filtre/siralama acik)
+      const wb = new ExcelJS.Workbook();
+      // Excel sayfa adlarinda : \\ / ? * [ ] karakterleri yasaktir - "Malzeme Giris/Cikis"
       // gibi baslikta "/" oldugu icin export sessizce hata veriyordu, bu yuzden temizliyoruz.
       const safeSheetName = t('nav_stock').replace(/[\\/:*?"<>[\]]/g, '-').slice(0, 31) || 'Sayfa1';
-      XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
-      if (invRows.length > 0) {
-        const typeLabel = { device: t('stock_inv_type_device'), invoice: t('col_invoice'), proforma: 'Proforma' };
-        const heads = [t('col_id'), t('col_brand') + ' / ' + t('col_model'), t('col_serial'), t('col_assigned'), t('stock_inv_type'), t('col_invoice') + ' No', t('col_supplier'), t('col_date'), t('col_amount'), t('col_currency'), t('needs_col_payment_status'), t('col_invoice_link')];
-        const data = invRows.map((r) => [r.asset.ID, [r.asset.Marka, r.asset.Model].filter(Boolean).join(' '), r.asset.SeriNo || '', r.asset.AtananKisi || '', typeLabel[r.type], r.no, r.supplier, r.date, r.amount === '' ? '' : Number(r.amount) || r.amount, r.cur, r.pay, r.url ? t('col_invoice_view') : '']);
-        const ws2 = XLSX.utils.aoa_to_sheet([heads, ...data]);
-        ws2['!cols'] = heads.map((_, i) => ({ wch: i === 1 ? 28 : 18 }));
-        invRows.forEach((r, i) => {
-          const cell = ws2[XLSX.utils.encode_cell({ r: i + 1, c: heads.length - 1 })];
-          if (r.url && cell) cell.l = { Target: r.url, Tooltip: r.url };
-        });
-        XLSX.utils.book_append_sheet(wb, ws2, t('nav_invoices').replace(/[\\/:*?"<>[\]]/g, '-').slice(0, 31));
-      }
-      if (invWarn) setExportError(t('stock_inv_load_fail'));
-      XLSX.writeFile(wb, timestampedFilename(t('nav_stock'), 'xlsx'));
+      const ws = wb.addWorksheet(safeSheetName, { views: [{ state: 'frozen', ySplit: 1 }] });
+      ws.addTable({
+        name: 'Malzemeler', ref: 'A1', headerRow: true, totalsRow: false,
+        style: { theme: 'TableStyleMedium2', showRowStripes: true },
+        columns: heads.map((h) => ({ name: h, filterButton: true })),
+        rows: dataRows.length ? dataRows : [heads.map(() => '')]
+      });
+      heads.forEach((h, i) => { ws.getColumn(i + 1).width = i < EXPORT_COLUMNS.length ? 18 : 24; });
+      ws.getColumn(1).width = 22;
+      const linkFont = { color: { argb: 'FF0563C1' }, underline: true };
+      links.forEach(({ r, c, url }) => {
+        const cell = ws.getCell(r + 2, c + 1);
+        cell.value = { text: String(cell.value || t('col_invoice_view')), hyperlink: url, tooltip: url };
+        cell.font = linkFont;
+      });
+
+      // Alt ozet (ayni sayfada): toplam kalem + kategoriye gore adet tablosu
+      const byCat = {};
+      chosen.forEach((a) => { const k = a.Kategori || '-'; byCat[k] = (byCat[k] || 0) + 1; });
+      const cats = Object.keys(byCat).sort((x, y) => byCat[y] - byCat[x] || x.localeCompare(y));
+      const startRow = dataRows.length + 1; // veri bitisi; 1 bos satir birakilip ozet tablosu baslar
+      ws.addTable({
+        name: 'KategoriOzet', ref: 'A' + (startRow + 2), headerRow: true, totalsRow: true,
+        style: { theme: 'TableStyleMedium9', showRowStripes: true },
+        columns: [
+          { name: t('col_category'), totalsRowLabel: t('stock_total_items') },
+          { name: t('stock_count'), totalsRowFunction: 'sum' }
+        ],
+        rows: cats.map((k) => [k, byCat[k]])
+      });
+      // Acik bicimlendirme (Excel tablo stiline ek olarak; Google Sheets / LibreOffice gibi tablo stilini
+      // gostermeyen programlarda da ayni gorunum cikar)
+      const thin = { style: 'thin', color: { argb: 'FFB7C3D0' } };
+      const border = { top: thin, left: thin, bottom: thin, right: thin };
+      const styleRange = (r1, r2, c2, headFill) => {
+        for (let r = r1; r <= r2; r++) {
+          for (let c = 1; c <= c2; c++) {
+            const cell = ws.getCell(r, c);
+            cell.border = border;
+            if (r === r1) {
+              cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: headFill } };
+              cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+              cell.alignment = { vertical: 'middle', wrapText: true };
+            } else if ((r - r1) % 2 === 0 && !cell.font?.underline) {
+              cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEAF1F8' } };
+            }
+          }
+        }
+      };
+      styleRange(1, dataRows.length + 1, heads.length, 'FF1F4E79');
+      ws.getRow(1).height = 22;
+      const sumHead = startRow + 2;
+      styleRange(sumHead, sumHead + cats.length + 1, 2, 'FF2E7D5B');
+      const lastSum = sumHead + cats.length + 1;
+      [1, 2].forEach((c) => { ws.getCell(lastSum, c).font = { bold: true }; ws.getCell(lastSum, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9EAD3' } }; });
+      ws.getColumn(2).width = Math.max(ws.getColumn(2).width || 0, 18);
+      links.forEach(({ r, c }) => { ws.getCell(r + 2, c + 1).font = linkFont; });
+      // Toplam satirinin degeri onbellege yazilsin (bazi goruntuleyiciler formulu hesaplamaz)
+      const totRow = startRow + 2 + cats.length + 1;
+      ws.getCell(totRow, 2).value = { formula: 'SUBTOTAL(109,KategoriOzet[' + t('stock_count') + '])', result: chosen.length };
+
+      if (invWarn) setExportError(invWarn);
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = timestampedFilename(t('nav_stock'), 'xlsx');
+      link.click();
+      URL.revokeObjectURL(url);
     } catch (err) {
       setExportError('Export hatasi: ' + err.message);
     }

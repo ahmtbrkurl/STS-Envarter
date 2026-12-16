@@ -416,6 +416,8 @@ const DICT = {
 
   // Malzeme Giris/Cikis
   col_amount: { tr: 'Tutar', ru: 'Сумма', en: 'Amount' },
+  stock_total_items: { tr: 'Toplam kalem sayisi', ru: 'Всего позиций', en: 'Total items' },
+  stock_count: { tr: 'Adet', ru: 'Кол-во', en: 'Count' },
   stock_inv_load_fail: { tr: 'Fatura bilgileri yuklenemedi, Excel faturasiz olusturuldu', ru: 'Не удалось загрузить данные счетов, Excel создан без них', en: 'Invoice data could not be loaded; Excel created without invoices' },
   stock_inv_sheet: { tr: 'Faturalar sayfasi', ru: 'лист «Счета»', en: 'Invoices sheet' },
   stock_inv_type: { tr: 'Belge Turu', ru: 'Тип документа', en: 'Document Type' },
