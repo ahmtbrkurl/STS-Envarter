@@ -5,7 +5,7 @@ import { api, BASE_URL } from '../api';
 import StatusBadge from '../components/StatusBadge.jsx';
 import AssetForm from './AssetForm.jsx';
 import { useLang, translateCategory } from '../i18n.jsx';
-import { splitLinks, mergeLinks, faturaLabel, odemeBadgeClass, odemeDurumuLabel, withInvoiceDocs } from '../faturaUtils.js';
+import { splitLinks, mergeLinks, fileKey, faturaLabel, odemeBadgeClass, odemeDurumuLabel, withInvoiceDocs } from '../faturaUtils.js';
 
 // GitHub Pages'te yayinladiginizda gercek adresinizi buraya yazin,
 // veya .env icinde VITE_PUBLIC_BASE_URL olarak tanimlayin.
@@ -196,6 +196,8 @@ export default function AssetDetail() {
       // Tek yonetim: belge Faturalar sayfasindaki fatura kaydina da islenir.
       // Cihaz zaten bir faturaya bagliysa belge o faturaya eklenir, degilse yeni fatura kaydi acilip cihaz baglanir.
       const f = asset.FaturaID ? faturalar.find((x) => x.ID === asset.FaturaID) : null;
+      // Cihaz bir faturaya bagli ama kayit okunamadiysa yeni (mukerrer) fatura ACMA: islemi durdur.
+      if (asset.FaturaID && !f) throw new Error(t('detail_invoice_not_loaded'));
       let note = '';
       if (f && res.url) {
         // Teklif Fiyat (proforma) kaydina gercek fatura geldi: kayit artik fatura, odeme bekleniyor.
@@ -272,7 +274,8 @@ export default function AssetDetail() {
           {(() => {
             const inv = asset.FaturaID ? faturalar.find((x) => x.ID === asset.FaturaID) : null;
             const invDocs = splitLinks(inv && inv.BelgeLink);
-            const legacy = splitLinks(asset.FaturaLink).filter((u) => invDocs.indexOf(u) === -1);
+            const invKeys = new Set(invDocs.map(fileKey));
+            const legacy = splitLinks(asset.FaturaLink).filter((u) => !invKeys.has(fileKey(u)));
             return (
               <>
                 {inv ? (
@@ -319,7 +322,7 @@ export default function AssetDetail() {
             );
           })()}
           <label className="btn btn-ghost btn-sm" style={{ display: 'inline-flex' }}>
-            {uploading ? '...' : `+ ${t('detail_upload')}`}
+            {uploading ? '...' : `+ ${t('detail_upload')} (${t('doc_invoice')})`}
             <input type="file" hidden onChange={handleFileUpload} disabled={uploading} />
           </label>
           {[['ProformaLink', 'doc_proforma'], ['IrsaliyeLink', 'doc_irsaliye'], ['NotLink', 'doc_not']].map(([col, key]) => (
@@ -329,7 +332,7 @@ export default function AssetDetail() {
                 ? splitLinks(asset[col]).map((url, i) => <span key={i} style={{ marginRight: 10 }}><a href={url} target="_blank" rel="noreferrer">{i + 1} ↗</a></span>)
                 : <span className="page-sub" style={{ marginRight: 10 }}>—</span>}
               <label className="btn btn-ghost btn-sm" style={{ display: 'inline-flex' }}>
-                {uploading ? '...' : `+ ${t('detail_upload')}`}
+                {uploading ? '...' : `+ ${t('detail_upload')} (${t(key)})`}
                 <input type="file" hidden onChange={(e) => handleFileUpload(e, col)} disabled={uploading} />
               </label>
             </div>

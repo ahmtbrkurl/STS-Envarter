@@ -4,6 +4,7 @@ import { api } from '../api';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useLang } from '../i18n.jsx';
 import { timestampedFilename } from '../exportUtils.js';
+import { fileKey } from '../faturaUtils.js';
 
 const EXPORT_COLUMNS = ['ID', 'Kategori', 'Marka', 'Model', 'SeriNo', 'Renk', 'AtananKisi'];
 
@@ -24,7 +25,7 @@ function buildInvoiceRows(chosen, needs, faturalar) {
     const seen = new Set();
     const add = (r) => {
       // Ayni belge (URL) tek kez: fatura kaydi bilgisi (no/tutar) olan satir once eklendigi icin o kalir.
-      const key = r.url || (r.type + '|' + r.no);
+      const key = r.url ? fileKey(r.url) : (r.type + '|' + r.no);
       if (seen.has(key)) return;
       seen.add(key);
       rows.push({ asset: a, ...r });
@@ -45,7 +46,8 @@ function buildInvoiceRows(chosen, needs, faturalar) {
       const f = faturaById[String(n.FaturaID || '')];
       if (f) {
         const urls = splitLinks(f.BelgeLink);
-        const base = { type: 'invoice', no: f.FaturaNo || '', supplier: f.Tedarikci || n.Tedarikci || '', date: f.FaturaTarihi || '', amount: f.Tutar || '', cur: f.ParaBirimi || '', pay: f.OdemeDurumu || '' };
+        const q = f.OdemeDurumu === 'TeklifFiyat';
+        const base = { type: q ? 'proforma' : 'invoice', no: q ? '' : (f.FaturaNo || ''), supplier: f.Tedarikci || n.Tedarikci || '', date: f.FaturaTarihi || '', amount: f.Tutar || '', cur: f.ParaBirimi || '', pay: f.OdemeDurumu || '' };
         if (urls.length === 0) add({ ...base, url: '' });
         urls.forEach((url) => add({ ...base, url }));
       }
@@ -131,7 +133,7 @@ export default function MalzemeGirisCikis() {
         ...EXPORT_COLUMNS.map((c) => exportLabels[c]),
         t('col_invoice') + ' No', t('col_invoice') + ' ' + t('col_date'),
         ...Array.from({ length: maxInv }, (_, i) => t('col_invoice') + '-' + (i + 1)),
-        ...Array.from({ length: maxPro }, (_, i) => 'Proforma-' + (i + 1)),
+        ...Array.from({ length: maxPro }, (_, i) => t('doc_proforma') + '-' + (i + 1)),
         ...Array.from({ length: maxIrs }, (_, i) => t('doc_irsaliye') + '-' + (i + 1)),
         ...Array.from({ length: maxNot }, (_, i) => t('doc_not') + '-' + (i + 1))
       ];

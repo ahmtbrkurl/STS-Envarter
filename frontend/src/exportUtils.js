@@ -57,6 +57,41 @@ export function splitNameParts(adSoyad) {
   return { first: parts.slice(0, -1).join(' '), last: parts[parts.length - 1] };
 }
 
+// Envanter/Rapor CSV'leri icin ORTAK tablo: ayni sutunlar, ayni sira, ayni etiketler.
+// exportItems = withInvoiceDocs(...) ile zenginlestirilmis cihaz listesi.
+// Belge sutunlari sabit sirada: Fatura No, Fatura Link, Ortak Fatura, Proforma, Irsaliye, Not, Belge durumu.
+export function assetExportTable(exportItems, { t, lang, translateStatus, translateCategory, allItems }) {
+  const DOC_KEYS = ['FaturaNo', 'FaturaLink', 'OrtakFatura', 'ProformaLink', 'IrsaliyeLink', 'NotLink', 'FaturaDurum'];
+  const HIDE = ['FaturaID'];
+  const first = exportItems[0] || (allItems && allItems[0]) || {};
+  const baseKeys = Object.keys(first).filter((k) => !DOC_KEYS.includes(k) && !HIDE.includes(k));
+  // Notlar en sona: belge sutunlari Notlar'dan ONCE gelir
+  const notesIdx = baseKeys.indexOf('Notlar');
+  const keys = notesIdx >= 0
+    ? [...baseKeys.slice(0, notesIdx), ...baseKeys.slice(notesIdx + 1), ...DOC_KEYS, 'Notlar']
+    : [...baseKeys, ...DOC_KEYS];
+  const labelMap = {
+    ID: t('col_id'), Kategori: t('col_category'), Marka: t('col_brand'), Model: t('col_model'),
+    SeriNo: t('col_serial'), Renk: t('col_color'), Hostname: t('col_hostname'), MAC: t('col_mac'),
+    IPAdresi: t('col_ip'), Durum: t('col_status'), Lokasyon: t('col_location'), AtananKisi: t('col_assigned'),
+    Tedarikci: t('col_supplier'), Fiyat: t('col_price'), ParaBirimi: t('col_currency'), FiyatUSD: t('col_price_usd'),
+    GarantiBitisTarihi: t('col_warranty'), Notlar: t('col_notes'), FaturaNo: t('inv_fatura_no_col'), FaturaLink: t('col_invoice_link'),
+    OrtakFatura: t('col_common_invoice'), ProformaLink: t('doc_proforma'), IrsaliyeLink: t('doc_irsaliye'), NotLink: t('doc_not'),
+    FaturaDurum: t('inv_state_col')
+  };
+  const stateLabel = { faturali: t('inv_st_faturali'), proforma: t('inv_st_proforma'), diger: t('inv_st_diger'), belgesiz: t('inv_st_belgesiz') };
+  const TEXT_SAFE = ['SeriNo', 'MAC', 'IPAdresi', 'Hostname', 'ID'];
+  const headers = keys.map((k) => labelMap[k] || k);
+  const rows = exportItems.map((row) => keys.map((k) => {
+    if (k === 'Durum') return translateStatus(row[k], lang);
+    if (k === 'Kategori') return translateCategory(row[k], lang);
+    if (k === 'FaturaDurum') return stateLabel[row[k]] || '';
+    if (TEXT_SAFE.includes(k) && row[k]) return excelSafeText(row[k]);
+    return row[k] ?? '';
+  }));
+  return { headers, rows };
+}
+
 export function excelSafeText(value) {
   const s = value === null || value === undefined ? '' : String(value);
   if (!s) return '';

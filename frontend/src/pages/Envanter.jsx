@@ -6,7 +6,7 @@ import { api } from '../api';
 import StatusBadge from '../components/StatusBadge.jsx';
 import AssetForm from './AssetForm.jsx';
 import { useLang, translateStatus, translateCategory } from '../i18n.jsx';
-import { timestampedFilename, downloadCsv, excelSafeText } from '../exportUtils.js';
+import { assetExportTable, timestampedFilename, downloadCsv, excelSafeText } from '../exportUtils.js';
 import { exportManagementReport } from '../managementReport.js';
 import Modal from '../components/Modal.jsx';
 import { buildMacExportRows } from '../macExport.js';
@@ -69,6 +69,7 @@ export default function Envanter() {
         if (invoiceFilter === 'faturasiz' && st === 'faturali') return false;
         if (invoiceFilter === 'proforma' && st !== 'proforma') return false;
         if (invoiceFilter === 'belgesiz' && st !== 'belgesiz') return false;
+        if (invoiceFilter === 'diger' && st !== 'diger') return false;
       }
       if (locationFilter && a.Lokasyon !== locationFilter) return false;
       if (kategoriFilter && a.Kategori !== kategoriFilter) return false;
@@ -113,22 +114,7 @@ export default function Envanter() {
     // CSV'de FaturaLink = faturadan baglananlar + cihazin kendi belgeleri; FaturaNo ayri sutun.
     const idSet = new Set(filtered.map((a) => a.ID));
     const exportItems = withInvoiceDocs(items, faturalar).filter((a) => idSet.has(a.ID));
-    const headerKeys = Object.keys(exportItems[0] || {});
-    const labelMap = {
-      ID: t('col_id'), Kategori: t('col_category'), Marka: t('col_brand'), Model: t('col_model'),
-      SeriNo: t('col_serial'), Renk: t('col_color'), Hostname: t('col_hostname'), MAC: t('col_mac'),
-      IPAdresi: t('col_ip'), Durum: t('col_status'), Lokasyon: t('col_location'), AtananKisi: t('col_assigned'),
-      Tedarikci: t('col_supplier'), Fiyat: t('col_price'), ParaBirimi: t('col_currency'), FiyatUSD: t('col_price_usd'),
-      GarantiBitisTarihi: t('col_warranty'), Notlar: t('col_notes'), FaturaNo: t('inv_fatura_no_col'), FaturaLink: t('col_invoice_link'), OrtakFatura: t('col_common_invoice'), ProformaLink: t('doc_proforma'), IrsaliyeLink: t('doc_irsaliye'), NotLink: t('doc_not')
-    };
-    const headers = headerKeys.map((h) => labelMap[h] || h);
-    const TEXT_SAFE_COLS = ['SeriNo', 'MAC', 'IPAdresi', 'Hostname', 'ID'];
-    const rows = exportItems.map((row) => headerKeys.map((h) => {
-      if (h === 'Durum') return translateStatus(row[h], lang);
-      if (h === 'Kategori') return translateCategory(row[h], lang);
-      if (TEXT_SAFE_COLS.includes(h) && row[h]) return excelSafeText(row[h]);
-      return row[h] ?? '';
-    }));
+    const { headers, rows } = assetExportTable(exportItems, { t, lang, translateStatus, translateCategory, allItems: withInvoiceDocs(items, faturalar) });
     const csv = Papa.unparse({ fields: headers, data: rows });
     downloadCsv(csv, timestampedFilename(t('nav_inventory'), 'csv'));
   }
@@ -152,8 +138,8 @@ export default function Envanter() {
   async function handleManagementReport() {
     setMgmtReportLoading(true);
     try {
-      const [needs, rates, fat] = await Promise.all([api.getNeeds(), api.getCurrentRates(), api.getFaturalar().catch(() => [])]);
-      await exportManagementReport({ items: withInvoiceDocs(items, fat), needs, employees, rates, t, lang, translateCategory, translateStatus });
+      const [needs, rates, fat, sarf] = await Promise.all([api.getNeeds(), api.getCurrentRates(), api.getFaturalar().catch(() => []), api.getSarfSiparisleri().catch(() => [])]);
+      await exportManagementReport({ items: withInvoiceDocs(items, fat), faturalar: fat, sarf, needs, employees, rates, t, lang, translateCategory, translateStatus });
     } catch (e) {
       alert(t('mgmt_report_title') + ': ' + e.message);
     } finally {
@@ -180,7 +166,7 @@ export default function Envanter() {
 
   function clearFilters() {
     setSearch(''); setStatusFilter(''); setLocationFilter(''); setKategoriFilter('');
-    setMarkaFilter(''); setAtananFilter(''); setOwnershipFilter(''); setDateFrom(''); setDateTo('');
+    setMarkaFilter(''); setAtananFilter(''); setOwnershipFilter(''); setDateFrom(''); setDateTo(''); setInvoiceFilter('');
   }
 
   function handleImportFile(e) {
@@ -290,6 +276,7 @@ export default function Envanter() {
               <option value="faturasiz">{t('inv_f_without')}</option>
               <option value="proforma">{t('inv_f_proforma')}</option>
               <option value="belgesiz">{t('inv_f_nodocs')}</option>
+              <option value="diger">{t('inv_st_diger')}</option>
             </select>
           </div>
           <div className="field">

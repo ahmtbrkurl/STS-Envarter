@@ -96,7 +96,7 @@ const SARF_SIPARIS_HEADERS = [
 // fazla Ihtiyac satirini (ve Sarf siparisini) TEK bir odeme durumuna baglar.
 const FATURA_HEADERS = [
   'ID', 'FaturaNo', 'Tedarikci', 'FaturaTarihi', 'Tutar', 'ParaBirimi',
-  'OdemeDurumu', 'OdemeTarihi', 'BelgeLink', 'Notlar', 'OlusturmaTarihi', 'SonGuncelleme'
+  'OdemeDurumu', 'OdemeTarihi', 'BelgeLink', 'Notlar', 'OlusturmaTarihi', 'SonGuncelleme', 'KDVOrani'
 ];
 
 const PERSONEL_TALEP_HEADERS = [
@@ -503,7 +503,7 @@ function doPost(e) {
       case 'updateEmployee':
         return jsonOut_(updateEmployee_(body.id, body.data));
       case 'uploadFile':
-        return jsonOut_(uploadFile_(body.data));
+        return jsonOut_(withScriptLock_(function() { return uploadFile_(body.data); }));
       case 'uploadHandoverForm':
         return jsonOut_(uploadHandoverForm_(body.data));
       case 'syncTeslimFormLinks':
@@ -563,7 +563,7 @@ function doPost(e) {
       case 'unlinkFatura':
         return jsonOut_(withScriptLock_(function() { return unlinkFatura_(body.data.needIds, body.data.sarfIds, body.data.assetIds); }));
       case 'createFaturalarFromGroups':
-        return jsonOut_(createFaturalarFromGroups_(body.data.groups));
+        return jsonOut_(withScriptLock_(function() { return createFaturalarFromGroups_(body.data.groups); }));
       default:
         return jsonOut_({ error: 'Bilinmeyen islem: ' + action }, 400);
     }
@@ -626,6 +626,8 @@ function removeListItem_(listName, value) {
 }
 
 function createAsset_(data, user) {
+  data = Object.assign({}, data);
+  delete data.FaturaID; // yalniz linkFatura_ baglar
   const sheet = ensureSheet_(ss_(), SHEETS.ENVANTER, ENVANTER_HEADERS);
   const id = nextId_('IT');
   const now = nowStr_();
@@ -694,6 +696,11 @@ function updateAsset_(id, data, user) {
   const currentRow = sheet.getRange(rowIdx, 1, 1, lastCol).getValues()[0];
   const current = {};
   headerRow.forEach(function(h, i) { current[h] = currentRow[i]; });
+
+  // Belge sutunlari formdan bos gelirse silinmesin (temizlemek icin importAssetDocs / belge islemleri).
+  ['NotLink', 'IrsaliyeLink', 'ProformaLink', 'FaturaLink'].forEach(function(h) {
+    if ((data[h] === '' || data[h] === null) && current[h]) delete data[h];
+  });
 
   // Guvenlik onlemi: korumali bir alan bos gonderildiyse ve eski deger doluysa, bos degeri yok say.
   PROTECTED_FROM_BLANKING.forEach(function(h) {
@@ -2594,7 +2601,9 @@ function nextFaturaId_() {
       if (m) { const n = parseInt(m[1], 10); if (n > maxNum) maxNum = n; }
     });
   }
-  return 'FTR-' + ('0000' + (maxNum + 1)).slice(-4);
+  let numStr = String(maxNum + 1);
+  while (numStr.length < 4) numStr = '0' + numStr;
+  return 'FTR-' + numStr;
 }
 
 function getFaturalar_() {
@@ -2645,7 +2654,9 @@ function linkFatura_(faturaId, needIds, sarfIds, assetIds) {
   assetRows.forEach(function(a) { assetPatch[a.ID] = { FaturaID: faturaId }; });
   if (assetRows.length) patchRowsById_(SHEETS.ENVANTER, ENVANTER_FATURA_HEADERS, assetPatch);
 
-  const docs = mergeLinks_([fatura.BelgeLink].concat(needRows.map(function(n) { return n.ProformaLink; }), sarfRows.map(function(s) { return s.ProformaLink; }), assetRows.map(function(a) { return a.FaturaLink; })));
+  // Teklif Fiyat (proforma) kaydina cihazlarin PROFORMA belgeleri, gercek faturaya cihazlarin FATURA belgeleri eklenir.
+  const isQuote = fatura.OdemeDurumu === 'TeklifFiyat';
+  const docs = mergeLinks_([fatura.BelgeLink].concat(needRows.map(function(n) { return n.ProformaLink; }), sarfRows.map(function(s) { return s.ProformaLink; }), assetRows.map(function(a) { return isQuote ? a.ProformaLink : a.FaturaLink; })));
   if (docs !== String(fatura.BelgeLink || '')) {
     const patch = {};
     patch[faturaId] = { BelgeLink: docs, SonGuncelleme: nowStr_() };
@@ -2689,7 +2700,28 @@ function unlinkFatura_(needIds, sarfIds, assetIds) {
   return { message: 'Fatura baglantisi kaldirildi.' };
 }
 
+// Fatura alanlarini dogrular/normallestirir (helpers.js validateFaturaData ile ayni).
+function validateFaturaData_(data) {
+  data = data || {};
+  if (data.OdemeDurumu !== undefined && data.OdemeDurumu !== '' && ODEME_DURUMU_OPTIONS.indexOf(data.OdemeDurumu) === -1) {
+    throw new Error('Gecersiz odeme durumu: ' + data.OdemeDurumu);
+  }
+  const num = function(v) { const s = String(v).trim().replace(/\s/g, ''); return Number(s.indexOf(',') !== -1 ? s.replace(/\./g, '').replace(',', '.') : s); };
+  if (data.Tutar !== undefined && data.Tutar !== '' && data.Tutar !== null) {
+    const n = num(data.Tutar);
+    if (!isFinite(n) || n < 0) throw new Error('Gecersiz tutar: ' + data.Tutar);
+    data.Tutar = n;
+  }
+  if (data.KDVOrani !== undefined && data.KDVOrani !== '' && data.KDVOrani !== null) {
+    const n = num(data.KDVOrani);
+    if (!isFinite(n) || n < 0 || n > 100) throw new Error('Gecersiz KDV orani (0-100): ' + data.KDVOrani);
+    data.KDVOrani = n;
+  }
+  return data;
+}
+
 function createFatura_(data, needIds, sarfIds, assetIds) {
+  data = validateFaturaData_(Object.assign({}, data));
   const sheet = ensureSheet_(ss_(), SHEETS.FATURALAR, FATURA_HEADERS);
   const id = nextFaturaId_();
   const now = nowStr_();
@@ -2710,6 +2742,7 @@ function createFatura_(data, needIds, sarfIds, assetIds) {
 // needIds/sarfIds verilirse: faturanin baglantili satir listesi TAM OLARAK bu
 // liste olur (listede olmayanlarin baglantisi kalkar, yeniler baglanir).
 function updateFatura_(id, data, needIds, sarfIds, assetIds) {
+  data = validateFaturaData_(Object.assign({}, data));
   const existing = getFaturalar_().filter(function(f) { return f.ID === id; })[0];
   if (!existing) throw new Error('Fatura bulunamadi: ' + id);
   const patch = { SonGuncelleme: nowStr_() };

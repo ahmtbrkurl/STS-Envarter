@@ -6,6 +6,8 @@
 //  - Rapordaki "IT'ye gonder" bu auth anahtariyla Apps Script'e istek yollar.
 // reportTemplate.html icindeki acma kodu ile BIREBIR ayni sema kullanilir (iter/salt/iv).
 
+import { amountsOf, isQuote } from './faturaUtils.js';
+
 export const PBKDF2_ITER = 300000;
 
 const MONTHS_TR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
@@ -64,7 +66,7 @@ const isoDate = (x) => { const m = s(x).match(/^(\d{4}-\d{2}-\d{2})/); return m 
 const PC = ['Dizustu Bilgisayar', 'Masaustu Bilgisayar'];
 const truthy = (v) => !!v && String(v).toLowerCase() !== 'false';
 
-export function buildReportData({ employees, inventory, needs, faturalar }) {
+export function buildReportData({ employees, inventory, needs, faturalar, sarf }) {
   const faturaById = {};
   (faturalar || []).forEach((f) => { faturaById[f.ID] = f; });
   const people = {};
@@ -82,7 +84,7 @@ export function buildReportData({ employees, inventory, needs, faturalar }) {
     const a = {
       id: e.ID, cat: s(e.Kategori), m: (s(e.Marka) + ' ' + s(e.Model)).trim(), sn: s(e.SeriNo), st: s(e.Durum), loc: s(e.Lokasyon) || 'Belirsiz', who,
       sup: s(e.Tedarikci), buy: isoDate(e.SatinAlmaTarihi), war: isoDate(e.GarantiBitisTarihi), price, cur, usd: Math.round(numv(e.FiyatUSD)),
-      inv: links(e.FaturaLink), frm: people[who] ? people[who].frm : []
+      inv: links(e.FaturaLink), pro: links(e.ProformaLink), irs: links(e.IrsaliyeLink), nt: links(e.NotLink), fid: s(e.FaturaID), frm: people[who] ? people[who].frm : []
     };
     if (people[who]) {
       people[who].dev.push({ id: a.id, cat: a.cat, m: a.m });
@@ -110,10 +112,24 @@ export function buildReportData({ employees, inventory, needs, faturalar }) {
       item: [s(n.Marka), s(n.MalzemeAdi)].filter(Boolean).join(' ') || s(n.Aciklama), price: numv(n.Fiyat), cur,
       try: Math.round(numv(n.FiyatTRY) || (cur === 'TRY' ? numv(n.Fiyat) : 0)), st: s(n.Durum), plan: isoDate(n.PlanlananTarih), ord: isoDate(n.SiparisTarihi),
       sup: s(n.Tedarikci), pri: s(n.Oncelik), pay: s(n.OdemeDurumu), cargo: s(n.KargoFirmasi), asset: s(n.BaglantiliVarlikID),
-      prof: links(n.ProformaLink), inv: f ? links(f.BelgeLink) : [], invno: f ? s(f.FaturaNo) : '', doc: []
+      // Teklif Fiyat kaydi = proforma: belgesi proforma listesine gider, fatura/fatura no bos kalir.
+      prof: links(n.ProformaLink).concat(f && isQuote(f) ? links(f.BelgeLink) : []), inv: f && !isQuote(f) ? links(f.BelgeLink) : [], invno: f && !isQuote(f) ? s(f.FaturaNo) : '', doc: []
     };
   });
-  return { PEOPLE: Object.values(people), ASSETS: assets, NEEDS: needRows };
+  // Faturalar sayfasindaki kayitlar (Tutar KDV haric; KDV dahil ayrica hesaplanir)
+  const cnt = {};
+  assets.forEach((a) => { if (a.fid) cnt[a.fid] = (cnt[a.fid] || 0) + 1; });
+  needs.forEach((n) => { const k = s(n.FaturaID); if (k) cnt[k] = (cnt[k] || 0) + 1; });
+  (sarf || []).forEach((x) => { const k = s(x.FaturaID); if (k) cnt[k] = (cnt[k] || 0) + 1; });
+  const FAT = (faturalar || []).map((f) => {
+    const am = amountsOf(f);
+    return {
+      id: s(f.ID), no: s(f.FaturaNo), sup: s(f.Tedarikci), date: isoDate(f.FaturaTarihi), cur: s(f.ParaBirimi) || 'TRY',
+      net: am ? am.net : 0, rate: am ? am.rate : 0, gross: am ? am.gross : 0, has: !!am,
+      pay: s(f.OdemeDurumu) || 'Odenmedi', pdate: isoDate(f.OdemeTarihi), docs: links(f.BelgeLink), n: cnt[s(f.ID)] || 0
+    };
+  }).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  return { PEOPLE: Object.values(people), ASSETS: assets, NEEDS: needRows, FAT };
 }
 
 function jsonForScript(obj) {
@@ -134,7 +150,7 @@ export async function buildManagementHtml({ template, data, endpoint, validDays 
   const expStr = `${expires.getFullYear()}-${String(expires.getMonth() + 1).padStart(2, '0')}-${String(expires.getDate()).padStart(2, '0')}`;
   const genStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
   const usd = rates && Number(rates.USD) > 0 ? Number(rates.USD) : 0;
-  const payload = { PEOPLE: data.PEOPLE, ASSETS: data.ASSETS, NEEDS: data.NEEDS, months: buildMonths(now), rates: usd ? { USD: usd } : {} };
+  const payload = { PEOPLE: data.PEOPLE, ASSETS: data.ASSETS, NEEDS: data.NEEDS, FAT: data.FAT || [], months: buildMonths(now), rates: usd ? { USD: usd } : {} };
   const plain = new TextEncoder().encode(JSON.stringify(payload));
   let meta, cipher, pin = '', authHash;
   if (encrypted) {

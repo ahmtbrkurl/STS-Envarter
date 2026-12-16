@@ -3,6 +3,7 @@
 // bir Excel dosyası üretir. Secili UI diline (TR/RU/EN) göre TÜM basliklar
 // çevrilir - export'un dil eksikligi olan eski hali degil.
 import ExcelJS from 'exceljs';
+import { amountsOf, fmtMoney, faturaLabel, splitLinks as splitFLinks, odemeDurumuLabel, ODEME_DURUMU_OPTIONS } from './faturaUtils.js';
 
 // ---- Basit, bagimsiz (kutuphanesiz) canvas bar-grafik uretici ----
 // Not: Bu grafik STATIK bir goruntudur - Excel'de filtre degistirince
@@ -380,7 +381,7 @@ function addKpiCard(ws, row, col, label, formulaOrValue, isFormula, numFmt) {
   if (numFmt) valueCell.numFmt = numFmt;
 }
 
-export async function exportManagementReport({ items, needs, employees, rates, t, lang, translateCategory, translateStatus }) {
+export async function exportManagementReport({ items, needs, employees, rates, faturalar = [], sarf = [], t, lang, translateCategory, translateStatus }) {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'STS Envanter';
   wb.created = new Date();
@@ -597,8 +598,30 @@ export async function exportManagementReport({ items, needs, employees, rates, t
   const pendingComputerNeeds = needs.filter((n) => (n.Durum === 'Bekleniyor' || n.Durum === 'Onaylandi') && ['Dizustu Bilgisayar', 'Masaustu Bilgisayar'].includes(n.Kategori));
   const pendingDeviceCount = pendingComputerNeeds.length;
 
+  // ---- Fatura ozeti (Faturalar sayfasindaki kayitlar; Tutar KDV hariç, KDV dahil ayrica hesaplanir) ----
+  const invSummary = {}; // { durum: { adet, cur: { net, gross } } }
+  (faturalar || []).forEach((f) => {
+    const st = f.OdemeDurumu || 'Odenmedi';
+    const g = (invSummary[st] = invSummary[st] || { count: 0, cur: {} });
+    g.count++;
+    const am = amountsOf(f);
+    if (!am) return;
+    const c = (g.cur[f.ParaBirimi || 'TRY'] = g.cur[f.ParaBirimi || 'TRY'] || { net: 0, gross: 0 });
+    c.net += am.net; c.gross += am.gross;
+  });
+  const sumText = (st) => {
+    const g = invSummary[st];
+    if (!g || !g.count) return '';
+    const parts = Object.entries(g.cur).map(([cur, v]) => `${fmtMoney(v.net)} ${cur} ${t('inv_kdv_excl')} / ${fmtMoney(v.gross)} ${cur} ${t('inv_kdv_incl')}`);
+    return `${odemeDurumuLabel(st, lang)} ${g.count}` + (parts.length ? ` (${parts.join(' + ')})` : '');
+  };
+  const invInsight = (faturalar && faturalar.length)
+    ? `🧾 ${t('nav_invoices')}: ${['Odenmedi', 'KismenOdendi', 'TeklifFiyat', 'Odendi'].map(sumText).filter(Boolean).join(' · ')}`
+    : null;
+
   // ---- Anlati kartlari (otomatik olusturulan icgoru cumleleri) ----
   const insights = [
+    invInsight,
     `💰 ${t('mgmt_report_insight_total')}: ${fmtUSD(totalUSD)} · ₺${Math.round(totalTRY).toLocaleString('en-US')} · ₽${Math.round(totalRUB).toLocaleString('en-US')}`,
     topCategory ? `🏆 ${t('mgmt_report_insight_top_category')}: ${topCategory[0]} (${fmtUSD(topCategory[1])})` : null,
     topDept ? `🏢 ${t('mgmt_report_insight_top_dept')}: ${shortDeptLabel(topDept[0], lang)} (${fmtUSD(topDept[1])})` : null,
@@ -622,8 +645,8 @@ export async function exportManagementReport({ items, needs, employees, rates, t
     const cell = wsExec.getCell(`B${insightRow}`);
     cell.value = line;
     cell.font = { size: 12, color: { argb: 'FF1F2A44' } };
-    cell.alignment = { vertical: 'middle' };
-    wsExec.getRow(insightRow).height = 22;
+    cell.alignment = { vertical: 'middle', wrapText: true };
+    wsExec.getRow(insightRow).height = line.length > 140 ? 44 : 22;
     insightRow++;
   });
   insightRow += 1;
@@ -675,20 +698,28 @@ export async function exportManagementReport({ items, needs, employees, rates, t
   const formsByPerson = {};
   (employees || []).forEach((e) => { if (e.AdSoyad) formsByPerson[e.AdSoyad] = splitL(e.TeslimFormLink); });
   const invLinksOf = (a) => splitL(a.FaturaLink);
+  const proLinksOf = (a) => splitL(a.ProformaLink);
+  const irsLinksOf = (a) => splitL(a.IrsaliyeLink);
+  const notLinksOf = (a) => splitL(a.NotLink);
   const formLinksOf = (a) => (a.AtananKisi ? (formsByPerson[a.AtananKisi] || []) : []);
   const maxInv = Math.max(1, ...items.map((a) => invLinksOf(a).length));
   const maxForm = Math.max(1, ...items.map((a) => formLinksOf(a).length));
+  const maxPro = Math.max(1, ...items.map((a) => proLinksOf(a).length));
+  const maxIrs = Math.max(1, ...items.map((a) => irsLinksOf(a).length));
+  const maxNot = Math.max(1, ...items.map((a) => notLinksOf(a).length));
+  const docHdr = (n, label) => Array.from({ length: n }, (_, i) => `${i + 1}.${label}`);
   const invLinkHeaders = Array.from({ length: maxInv }, (_, i) => `${i + 1}.${t('col_invoice_link')}`);
   const formLinkHeaders = Array.from({ length: maxForm }, (_, i) => `${i + 1}.${t('col_handover_form')}`);
   const colLetter = (n) => { let r = ''; while (n > 0) { const m = (n - 1) % 26; r = String.fromCharCode(65 + m) + r; n = Math.floor((n - 1) / 26); } return r; };
-  const helperStart = 17 + maxInv + maxForm + 1 + 1; // 17 sabit + linkler + Notlar + 1 (1-tabanli)
+  const helperStart = 17 + maxInv + maxPro + maxIrs + maxNot + maxForm + 2 + 1 + 1; // 17 sabit + linkler + FaturaNo/OrtakFatura + Notlar + 1 (1-tabanli)
   const [hInUse, hStock, hWarr] = [colLetter(helperStart), colLetter(helperStart + 1), colLetter(helperStart + 2)];
   const invHeaders = [
     t('col_id'), t('col_category'), t('col_brand'), t('col_model'), t('col_serial'),
     t('col_status'), t('col_location'), t('col_assigned'), t('col_assignment_date'),
     t('col_supplier'), t('form_purchase_date'), t('col_warranty'), t('col_price'), t('col_currency'),
     t('col_price_usd'), t('col_price_try'), t('col_price_rub'),
-    ...invLinkHeaders, ...formLinkHeaders, t('col_notes'),
+    ...invLinkHeaders, ...docHdr(maxPro, t('doc_proforma')), ...docHdr(maxIrs, t('doc_irsaliye')), ...docHdr(maxNot, t('doc_not')), ...formLinkHeaders,
+    t('inv_fatura_no_col'), t('col_common_invoice'), t('col_notes'),
     '_IsKullanimda', '_IsStok', '_IsGarantiYaklasiyor'
   ];
   const DATA_HEADER_ROW = 20;
@@ -707,7 +738,11 @@ export async function exportManagementReport({ items, needs, employees, rates, t
       a.Tedarikci, a.SatinAlmaTarihi, a.GarantiBitisTarihi, Number(a.Fiyat) || '', a.ParaBirimi,
       Number(a.FiyatUSD) || 0, Number(a.FiyatTRY) || 0, Number(a.FiyatRUB) || 0,
       ...Array.from({ length: maxInv }, (_, i) => { const u = invLinksOf(a)[i]; return u ? { text: `${i + 1}.${t('col_invoice_link')}`, hyperlink: u } : ''; }),
+      ...Array.from({ length: maxPro }, (_, i) => { const u = proLinksOf(a)[i]; return u ? { text: `${i + 1}.${t('doc_proforma')}`, hyperlink: u } : ''; }),
+      ...Array.from({ length: maxIrs }, (_, i) => { const u = irsLinksOf(a)[i]; return u ? { text: `${i + 1}.${t('doc_irsaliye')}`, hyperlink: u } : ''; }),
+      ...Array.from({ length: maxNot }, (_, i) => { const u = notLinksOf(a)[i]; return u ? { text: `${i + 1}.${t('doc_not')}`, hyperlink: u } : ''; }),
       ...Array.from({ length: maxForm }, (_, i) => { const u = formLinksOf(a)[i]; return u ? { text: `${i + 1}.${t('col_handover_form')}`, hyperlink: u } : ''; }),
+      a.FaturaNo || '', a.OrtakFatura || '',
       a.Notlar,
       a.Durum === 'Kullanimda' ? 1 : 0, a.Durum === 'Stok' ? 1 : 0, garantiYaklasiyor
     ];
@@ -745,7 +780,7 @@ export async function exportManagementReport({ items, needs, employees, rates, t
     r.forEach((v, ci) => { row.getCell(ci + 1).value = v; });
   });
   wsInv.autoFilter = { from: { row: DATA_HEADER_ROW, column: 1 }, to: { row: DATA_END, column: invHeaders.length } };
-  const invColWidths = [10, 18, 12, 16, 16, 12, 16, 18, 14, 14, 12, 12, 10, 8, 10, 10, 10, ...Array(maxInv + maxForm).fill(15), 20, 6, 6, 6];
+  const invColWidths = [10, 18, 12, 16, 16, 12, 16, 18, 14, 14, 12, 12, 10, 8, 10, 10, 10, ...Array(maxInv + maxPro + maxIrs + maxNot + maxForm).fill(15), 14, 12, 20, 6, 6, 6];
   invColWidths.forEach((w, i) => { wsInv.getColumn(i + 1).width = w; });
   // Yardimci sutunlari (T/U/V) gizle - hesaplamada kullanilir ama gorunmesine gerek yok
   [hInUse, hStock, hWarr].forEach((c) => { wsInv.getColumn(c).hidden = true; });
@@ -907,6 +942,75 @@ export async function exportManagementReport({ items, needs, employees, rates, t
   const needsColWidths = [10, 20, 22, 16, 22, 10, 8, 10, 14, 14, 14, 10, 8, 8];
   needsColWidths.forEach((w, i) => { wsNeeds.getColumn(i + 1).width = w; });
   ['L', 'M', 'N'].forEach((c) => { wsNeeds.getColumn(c).hidden = true; });
+
+  // ============================================================
+  // SAYFA - FATURALAR (Faturalar sayfasindaki kayitlar: KDV hariç / KDV dahil, belgeler)
+  // ============================================================
+  if (faturalar && faturalar.length) {
+    const wsFat = wb.addWorksheet(t('nav_invoices'));
+    wsFat.getColumn(1).width = 3;
+    wsFat.mergeCells('B2:L2');
+    wsFat.getCell('B2').value = t('nav_invoices') + ' - ' + t('mgmt_report_title');
+    wsFat.getCell('B2').font = TITLE_FONT;
+    wsFat.mergeCells('B3:L3');
+    wsFat.getCell('B3').value = t('mgmt_report_generated_on') + ': ' + todayStr + ' · ' + t('inv_kdv_note');
+    wsFat.getCell('B3').font = { size: 10, color: { argb: 'FF6B7280' } };
+
+    // 1) Durum bazinda ozet
+    const sumHdr = [t('needs_col_payment_status'), t('inv_count_col'), t('col_currency'), `${t('inv_amount')} (${t('inv_kdv_excl')})`, 'KDV', `${t('inv_amount')} (${t('inv_kdv_incl')})`];
+    const sh = wsFat.getRow(5);
+    sumHdr.forEach((h, i) => { sh.getCell(2 + i).value = h; });
+    styleHeaderRow(sh);
+    let r = 6;
+    ODEME_DURUMU_OPTIONS.forEach((st) => {
+      const g = invSummary[st];
+      if (!g || !g.count) return;
+      const curs = Object.entries(g.cur);
+      (curs.length ? curs : [[ '', { net: 0, gross: 0 } ]]).forEach(([cur, v], i) => {
+        const row = wsFat.getRow(r++);
+        row.getCell(2).value = odemeDurumuLabel(st, lang);
+        row.getCell(3).value = i === 0 ? g.count : '';
+        row.getCell(4).value = cur;
+        row.getCell(5).value = Math.round(v.net * 100) / 100;
+        row.getCell(6).value = Math.round((v.gross - v.net) * 100) / 100;
+        row.getCell(7).value = Math.round(v.gross * 100) / 100;
+        [5, 6, 7].forEach((c) => { row.getCell(c).numFmt = '#,##0.00'; });
+      });
+    });
+
+    // 2) Fatura listesi
+    const maxDocs = Math.max(1, ...faturalar.map((f) => splitFLinks(f.BelgeLink).length));
+    const linkedCount = {};
+    items.forEach((a) => { if (a.FaturaID) linkedCount[a.FaturaID] = (linkedCount[a.FaturaID] || 0) + 1; });
+    needs.forEach((n) => { if (n.FaturaID) linkedCount[n.FaturaID] = (linkedCount[n.FaturaID] || 0) + 1; });
+    (sarf || []).forEach((x) => { if (x.FaturaID) linkedCount[x.FaturaID] = (linkedCount[x.FaturaID] || 0) + 1; });
+    const FAT_HEADER_ROW = r + 2;
+    const fatHeaders = [
+      t('col_id'), t('inv_no'), t('col_supplier'), t('inv_date'), `${t('inv_amount')} (${t('inv_kdv_excl')})`, t('col_currency'), 'KDV %', 'KDV', `${t('inv_amount')} (${t('inv_kdv_incl')})`,
+      t('needs_col_payment_status'), t('needs_col_payment_date'), t('inv_col_linked'),
+      ...Array.from({ length: maxDocs }, (_, i) => `${i + 1}.${t('inv_docs')}`), t('col_notes')
+    ];
+    const fh = wsFat.getRow(FAT_HEADER_ROW);
+    fatHeaders.forEach((h, i) => { fh.getCell(1 + i).value = h; });
+    styleHeaderRow(fh);
+    const sortedFat = faturalar.slice().sort((a, b) => String(b.FaturaTarihi || b.OlusturmaTarihi || '').localeCompare(String(a.FaturaTarihi || a.OlusturmaTarihi || '')));
+    sortedFat.forEach((f, i) => {
+      const row = wsFat.getRow(FAT_HEADER_ROW + 1 + i);
+      const am = amountsOf(f);
+      const docs = splitFLinks(f.BelgeLink);
+      const vals = [
+        f.ID, f.FaturaNo || '', f.Tedarikci || '', f.FaturaTarihi || '',
+        am ? am.net : '', f.ParaBirimi || '', am ? am.rate : '', am ? am.kdv : '', am ? am.gross : '',
+        odemeDurumuLabel(f.OdemeDurumu || 'Odenmedi', lang), f.OdemeTarihi || '', linkedCount[f.ID] || 0,
+        ...Array.from({ length: maxDocs }, (_, k) => (docs[k] ? { text: `${k + 1}.${t('inv_docs')}`, hyperlink: docs[k] } : '')),
+        f.Notlar || ''
+      ];
+      vals.forEach((v, ci) => { row.getCell(1 + ci).value = v; });
+      [5, 8, 9].forEach((c) => { row.getCell(c).numFmt = '#,##0.00'; });
+    });
+    wsFat.autoFilter = { from: { row: FAT_HEADER_ROW, column: 1 }, to: { row: FAT_HEADER_ROW + sortedFat.length, column: fatHeaders.length } };
+    [12, 18, 18, 12, 16, 8, 8, 12, 16, 14, 12, 10, ...Array(maxDocs).fill(14), 30].forEach((w, i) => { wsFat.getColumn(i + 1).width = w; });
+  }
 
   // ============================================================
   // SAYFA 4 - KUR BILGILERI

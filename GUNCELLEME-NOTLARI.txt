@@ -176,3 +176,23 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Fatura duzenleme penceresi ve tablodaki belge sutunu: bagli cihaz/satirlarin Proforma / Irsaliye / Not-Resim belgeleri de (etiketli, salt okunur) gosterilir.
 - Ustteki durum kartlari (Teklif Fiyat, Odenmedi, Kismen Odendi, Odendi, Iade, Iptal): adedin altinda para birimine gore tutar toplami.
 - Degisen: faturaUtils.js (extraDocsFor), i18n.jsx, pages/Faturalar.jsx
+
+=== v11: KDV hariç/dahil, raporlara faturalar, export sutunlari, genel duzenleme (ekip incelemesi) ===
+YENI
+- Faturalar: Tutar KDV HARIC girilir; "KDV orani (%)" alani eklendi (bos = %20; ihracat/istisna icin 0 yazin). KDV dahil tutar otomatik hesaplanir.
+  Tabloda ve ustteki durum kartlarinda (Teklif Fiyat/Odenmedi/Kismen/Odendi/Iade/Iptal) para birimine gore KDV haric + KDV dahil toplamlar; tutarsiz kayit sayisi uyarisi.
+  Faturalar sheet'ine otomatik yeni sutun: KDVOrani (ilk kayitta olusur).
+- Yonetim Raporu (Excel): "Yonetici Ozeti"nde fatura ozet satiri, yeni "Faturalar" sayfasi (durum ozeti + liste, KDV hariç/KDV/KDV dahil, belge linkleri),
+  Envanter sayfasinda Fatura / Proforma / Irsaliye / Not link sutunlari + Fatura No + Ortak Fatura.
+- Yonetim Raporu (HTML): yeni "Faturalar / Счета" sekmesi (durum kartlari KDV hariç/dahil, liste, belgeler); cihaz belge onizlemesinde proforma/irsaliye/not.
+- Envanter ve Raporlar CSV: ayni sutun duzeni (Fatura No, Fatura Link, Ortak Fatura, Proforma, Irsaliye, Not, Belge durumu).
+- Faturalar tablosu: baslik tiklayinca siralama; bagli cihazlarin proforma/irsaliye/not belgeleri gorunur.
+DUZELTMELER (ekip bulgulari)
+- Backend (Node + Apps Script): Teklif Fiyat kaydina cihazin PROFORMA belgeleri, gercek faturaya FATURA belgeleri eklenir; fatura alani dogrulama (durum listesi, Tutar>=0, KDV 0-100, "1.234,56" biçimi);
+  createAsset FaturaID kabul etmez; updateAsset bos gelen belge sutunlarini silmez; yukleme ve gruplu fatura olusturma kilit altinda (Node'da ortak yazma kilidi);
+  FTR numarasi 4 haneden sonra bozulmaz; yanlis SPREADSHEET_ID hatasi "sekme yok" gibi gizlenmez.
+- Ayni belge tum export'larda TEK turde gorunur (Fatura > Proforma > Irsaliye > Not); Teklif Fiyat kaydi her yerde proforma sayilir (HTML rapor, Malzeme Excel dahil).
+- Envanter: "Filtreleri temizle" fatura durumu filtresini de temizler; "Sadece irsaliye/not" secenegi. Fatura kaydi okunamazsa cihaz kartindan yukleme mukerrer fatura acmaz.
+- Faturalar: cift gonderim korumasi, tablo yenilenirken yanip sönmez, aktarim hatasi ekranda kalir, tarih siralamasi tutarli.
+- HTML rapor: durum cipleri satir sarar, metinler kacislanir; sarf siparisleri bagli adetlere dahil.
+Degisen: local-server/helpers.js, server.js, apps-script/Code.gs, frontend: faturaUtils, exportUtils, i18n, managementReport/Html, reportTemplate.html, pages/Faturalar, AssetDetail, Envanter, Raporlar, MalzemeGirisCikis, YonetimRaporu

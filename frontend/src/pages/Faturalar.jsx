@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ExcelJS from 'exceljs';
 import { api } from '../api';
 import Modal from '../components/Modal.jsx';
 import { MonthlyPlanExportModal } from './Ihtiyaclar.jsx';
 import { useLang, translateCategory } from '../i18n.jsx';
 import {
-  ODEME_DURUMU_OPTIONS, odemeDurumuLabel, odemeBadgeClass, fileToBase64, splitLinks, faturaLabel, fileKey, extraDocsFor
+  ODEME_DURUMU_OPTIONS, odemeDurumuLabel, odemeBadgeClass, fileToBase64, splitLinks, faturaLabel, fileKey, extraDocsFor, amountsOf, fmtMoney, kdvRate, DEFAULT_KDV, parseAmount
 } from '../faturaUtils.js';
 
 const STATUS_FILTERS = ['Hepsi', ...ODEME_DURUMU_OPTIONS];
@@ -83,11 +83,13 @@ export default function Faturalar() {
   const [showAuto, setShowAuto] = useState(false);
   const [showPlan, setShowPlan] = useState(false);
 
+  const loadedOnce = useRef(false);
   function load() {
-    setLoading(true);
+    // Spinner (tablonun yok olmasi) yalniz ILK yuklemede; sonraki tazelemelerde liste yerinde kalir.
+    if (!loadedOnce.current) setLoading(true);
     setError('');
     return Promise.all([api.getFaturalar(), api.getNeeds(), api.getSarfSiparisleri(), api.getLists(), api.getInventory()])
-      .then(([f, n, s, l, a]) => { setFaturalar(f); setNeeds(n); setSiparisler(s); setLists(l); setAssets(a); })
+      .then(([f, n, s, l, a]) => { setFaturalar(f); setNeeds(n); setSiparisler(s); setLists(l); setAssets(a); loadedOnce.current = true; })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }
@@ -97,9 +99,11 @@ export default function Faturalar() {
   // cihaz/satir baglantisini yanlislikla dusurmeyelim. (Onbellekten degil, canli veri)
   const [opening, setOpening] = useState(false);
   async function openModal(m) {
+    if (opening) return;
     setOpening(true);
-    try { await load(); } finally { setOpening(false); }
-    setModal(m);
+    let ok = true;
+    try { await load(); ok = loadedOnce.current; } finally { setOpening(false); }
+    if (ok) setModal(m);
   }
 
   // Envanter kartlarindaki ESKI belge linkleri (FaturaLink) olup faturaya bagli olmayan cihazlar:
@@ -178,6 +182,7 @@ export default function Faturalar() {
     setMigrating(true);
     setError('');
     let done = 0;
+    let failMsg = '';
     try {
       for (const g of legacyGroups) {
         if (g.existing) {
@@ -197,10 +202,11 @@ export default function Faturalar() {
       }
       alert(t('inv_migrate_done').replace('{m}', done));
     } catch (e) {
-      setError(e.message + ' (' + done + '/' + legacyGroups.length + ')');
+      failMsg = e.message + ' (' + done + '/' + legacyGroups.length + ')';
     } finally {
       setMigrating(false);
-      load();
+      await load();
+      if (failMsg) setError(failMsg);
     }
   }
 
@@ -223,12 +229,13 @@ export default function Faturalar() {
   const totals = useMemo(() => {
     const tt = {};
     faturalar.forEach((f) => {
-      const amt = Number(f.Tutar);
-      if (!f.Tutar || Number.isNaN(amt)) return;
+      const am = amountsOf(f);
       const st = f.OdemeDurumu || 'Odenmedi';
+      if (!am) { tt[st] = tt[st] || {}; tt[st].__missing = (tt[st].__missing || 0) + 1; return; }
       const cur = f.ParaBirimi || 'TRY';
       tt[st] = tt[st] || {};
-      tt[st][cur] = (tt[st][cur] || 0) + amt;
+      const c = (tt[st][cur] = tt[st][cur] || { net: 0, gross: 0 });
+      c.net += am.net; c.gross += am.gross;
     });
     return tt;
   }, [faturalar]);
@@ -245,8 +252,8 @@ export default function Faturalar() {
     const val = {
       no: (f) => String(f.FaturaNo || f.ID || ''),
       supplier: (f) => String(f.Tedarikci || ''),
-      date: (f) => String(f.FaturaTarihi || ''),
-      amount: (f) => (f.Tutar === '' || f.Tutar == null ? null : Number(f.Tutar)),
+      date: (f) => String(f.FaturaTarihi || f.OlusturmaTarihi || ''),
+      amount: (f) => { const am = amountsOf(f); return am ? am.net : null; },
       linked: cnt,
       status: (f) => String(f.OdemeDurumu || 'Odenmedi'),
       docs: (f) => splitLinks(f.BelgeLink).length,
@@ -340,9 +347,13 @@ export default function Faturalar() {
             <div className="label">{odemeDurumuLabel(k, lang)}</div>
             <div className="value" style={k === 'Odenmedi' && (counts[k] || 0) > 0 ? { color: 'var(--red)' } : undefined}>{counts[k] || 0}</div>
             <div className="mono" style={{ fontSize: 12, marginTop: 4, minHeight: 18, opacity: 0.85 }}>
-              {Object.keys(totals[k] || {}).length === 0 ? <span style={{ opacity: 0.4 }}>—</span> : Object.entries(totals[k]).map(([cur, v]) => (
-                <div key={cur}>{v.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} {cur}</div>
+              {Object.keys(totals[k] || {}).filter((c) => c !== '__missing').length === 0 ? <span style={{ opacity: 0.4 }}>—</span> : Object.entries(totals[k]).filter(([c]) => c !== '__missing').map(([cur, v]) => (
+                <div key={cur} style={{ marginBottom: 3 }}>
+                  <div>{fmtMoney(v.net)} {cur} <span style={{ opacity: 0.6, fontSize: 10.5 }}>{t('inv_kdv_excl')}</span></div>
+                  <div style={{ opacity: 0.75 }}>{fmtMoney(v.gross)} {cur} <span style={{ opacity: 0.6, fontSize: 10.5 }}>{t('inv_kdv_incl')}</span></div>
+                </div>
               ))}
+              {(totals[k] && totals[k].__missing) ? <div style={{ opacity: 0.6, fontSize: 10.5 }}>⚠ {totals[k].__missing} {t('inv_no_amount')}</div> : null}
             </div>
           </div>
         ))}
@@ -396,7 +407,18 @@ export default function Faturalar() {
                     </td>
                     <td>{f.Tedarikci || '—'}</td>
                     <td>{f.FaturaTarihi || '—'}</td>
-                    <td className="mono">{f.Tutar ? `${Number(f.Tutar).toLocaleString('tr-TR')} ${f.ParaBirimi || ''}` : '—'}</td>
+                    <td className="mono">
+                      {(() => {
+                        const am = amountsOf(f);
+                        if (!am) return '—';
+                        return (
+                          <>
+                            <div>{fmtMoney(am.net)} {f.ParaBirimi || ''} <span className="page-sub" style={{ fontSize: 10.5 }}>{t('inv_kdv_excl')}</span></div>
+                            <div className="page-sub" style={{ fontSize: 11.5 }}>{fmtMoney(am.gross)} {f.ParaBirimi || ''} {t('inv_kdv_incl')} (%{am.rate})</div>
+                          </>
+                        );
+                      })()}
+                    </td>
                     <td style={{ whiteSpace: 'normal', fontSize: 12.5 }}>
                       <strong>{total}</strong>
                       {preview.map((p, i) => <div key={i} className="page-sub" style={{ fontSize: 11.5 }}>{p}</div>)}
@@ -487,6 +509,7 @@ function FaturaModal({ fatura, needs, siparisler, assets, lists, onClose, onSave
     FaturaTarihi: fatura?.FaturaTarihi || '',
     Tutar: fatura?.Tutar || '',
     ParaBirimi: fatura?.ParaBirimi || 'TRY',
+    KDVOrani: fatura ? (fatura.KDVOrani ?? '') : String(DEFAULT_KDV),
     OdemeDurumu: fatura?.OdemeDurumu || 'Odenmedi',
     OdemeTarihi: fatura?.OdemeTarihi || '',
     Notlar: fatura?.Notlar || ''
@@ -596,6 +619,7 @@ function FaturaModal({ fatura, needs, siparisler, assets, lists, onClose, onSave
   }
 
   async function submit(openDocsAfter) {
+    if (saving) return;
     setSaving(true);
     setError('');
     try {
@@ -679,7 +703,7 @@ function FaturaModal({ fatura, needs, siparisler, assets, lists, onClose, onSave
         </div>
         <div className="form-grid">
           <div className="field">
-            <label>{t('inv_amount')}</label>
+            <label>{t('inv_amount')} ({t('inv_kdv_excl')})</label>
             <input type="number" step="0.01" value={form.Tutar} onChange={(e) => setForm({ ...form, Tutar: e.target.value })} />
             {Object.keys(selectedTotals).length > 0 && (
               <div className="page-sub" style={{ marginTop: 4 }}>
@@ -692,6 +716,20 @@ function FaturaModal({ fatura, needs, siparisler, assets, lists, onClose, onSave
             <select value={form.ParaBirimi} onChange={(e) => setForm({ ...form, ParaBirimi: e.target.value })}>
               {(lists.ParaBirimi?.length ? lists.ParaBirimi : ['TRY', 'USD', 'EUR', 'RUB']).map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
+          </div>
+          <div className="field">
+            <label>{t('inv_kdv_rate')}</label>
+            <input type="number" step="0.01" min="0" placeholder={String(DEFAULT_KDV)} value={form.KDVOrani} onChange={(e) => setForm({ ...form, KDVOrani: e.target.value })} />
+            {form.KDVOrani === '' && form.ParaBirimi !== 'TRY' && <div className="page-sub" style={{ marginTop: 4, color: 'var(--amber, #b45309)' }}>⚠ {t('inv_kdv_foreign_hint')}</div>}
+          </div>
+          <div className="field">
+            <label>{t('inv_amount')} ({t('inv_kdv_incl')})</label>
+            <div className="mono" style={{ padding: '9px 0' }}>
+              {(() => {
+                const am = amountsOf({ Tutar: form.Tutar, KDVOrani: form.KDVOrani });
+                return am ? `${fmtMoney(am.gross)} ${form.ParaBirimi} · ${t('inv_kdv_word')} ${fmtMoney(am.kdv)} (%${am.rate})` : '—';
+              })()}
+            </div>
           </div>
         </div>
 

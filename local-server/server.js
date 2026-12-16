@@ -24,6 +24,15 @@ const rates = require('./rates');
 const hrSync = require('./hrSync');
 const drive = require('./drive');
 
+// Tek kullanicili yerel sunucuda da Apps Script'teki ScriptLock gibi: fatura/belge yazma islemleri
+// ayni anda calismasin (okuma-degistirme-yazma yarisi, yanlis satir silme vb. onlenir).
+let _writeChain = Promise.resolve();
+function withWriteLock(fn) {
+  const run = _writeChain.then(fn, fn);
+  _writeChain = run.catch(() => {});
+  return run;
+}
+
 const app = express();
 app.use(cors());
 app.use(express.text({ type: '*/*', limit: '25mb' })); // frontend text/plain ile JSON govde gonderiyor - dosya yuklemeleri buyuk olabilir
@@ -246,19 +255,19 @@ app.post('/', async (req, res) => {
       case 'fulfillSarfSiparis':
         return jsonOut(res, await helpers.fulfillSarfSiparis(id, user));
       case 'createFatura':
-        return jsonOut(res, await helpers.createFatura(data.fatura, data.needIds, data.sarfIds, data.assetIds));
+        return jsonOut(res, await withWriteLock(() => helpers.createFatura(data.fatura, data.needIds, data.sarfIds, data.assetIds)));
       case 'updateFatura':
-        return jsonOut(res, await helpers.updateFatura(id, data.fatura, data.needIds, data.sarfIds, data.assetIds));
+        return jsonOut(res, await withWriteLock(() => helpers.updateFatura(id, data.fatura, data.needIds, data.sarfIds, data.assetIds)));
       case 'deleteFatura':
-        return jsonOut(res, await helpers.deleteFatura(id));
+        return jsonOut(res, await withWriteLock(() => helpers.deleteFatura(id)));
       case 'linkFatura':
-        return jsonOut(res, await helpers.linkFatura(id, data.needIds, data.sarfIds, data.assetIds));
+        return jsonOut(res, await withWriteLock(() => helpers.linkFatura(id, data.needIds, data.sarfIds, data.assetIds)));
       case 'importAssetDocs':
-        return jsonOut(res, await helpers.importAssetDocs(data.rows));
+        return jsonOut(res, await withWriteLock(() => helpers.importAssetDocs(data.rows)));
       case 'unlinkFatura':
-        return jsonOut(res, await helpers.unlinkFatura(data.needIds, data.sarfIds, data.assetIds));
+        return jsonOut(res, await withWriteLock(() => helpers.unlinkFatura(data.needIds, data.sarfIds, data.assetIds)));
       case 'createFaturalarFromGroups':
-        return jsonOut(res, await helpers.createFaturalarFromGroups(data.groups));
+        return jsonOut(res, await withWriteLock(() => helpers.createFaturalarFromGroups(data.groups)));
       case 'yonetimRaporKaydet':
         return jsonOut(res, await helpers.yonetimRaporKaydet(data, user));
       case 'yonetimRaporDurum':
@@ -293,7 +302,7 @@ app.post('/', async (req, res) => {
         await helpers.logAction(user, 'Fiziksel Sayim Tamamlandi', `Toplam: ${data.toplam}, Bulunan: ${data.bulunan}, Bulunamayan: ${data.bulunamayan}`);
         return jsonOut(res, { message: 'Sayim ozeti kaydedildi.' });
       case 'uploadFile':
-        return jsonOut(res, await drive.uploadFile(data));
+        return jsonOut(res, await withWriteLock(() => drive.uploadFile(data)));
       case 'uploadHandoverForm': {
         const up = await drive.uploadHandoverForm(data);
         // Formun linkini calisanin kaydina da yaz (Calisan sayfasi/Panel/Rapor gostersin).

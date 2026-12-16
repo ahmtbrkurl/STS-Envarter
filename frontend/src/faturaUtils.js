@@ -40,10 +40,37 @@ export function splitLinks(s) {
   return String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 }
 
+// ---- KDV: Faturalar'daki Tutar KDV HARIC (net) tutardir. KDVOrani (%) bossa varsayilan oran kullanilir. ----
+export const DEFAULT_KDV = 20;
+export function kdvRate(f) {
+  const r = f ? f.KDVOrani : '';
+  if (r === '' || r == null || Number.isNaN(parseAmount(r))) return DEFAULT_KDV;
+  return parseAmount(r);
+}
+// { net, rate, kdv, gross } veya tutar yoksa null
+// '1.234,56' / '1234,56' / '1234.56' / 1234.56 -> sayi (gecersizse NaN). Virgul varsa noktalar binlik ayracidir.
+export function parseAmount(v) {
+  if (typeof v === 'number') return v;
+  const s = String(v == null ? '' : v).trim().replace(/\s/g, '');
+  if (!s) return NaN;
+  return Number(s.indexOf(',') !== -1 ? s.replace(/\./g, '').replace(',', '.') : s);
+}
+export function amountsOf(f) {
+  if (!f || f.Tutar === '' || f.Tutar == null) return null;
+  const net = parseAmount(f.Tutar);
+  if (Number.isNaN(net)) return null;
+  const rate = kdvRate(f);
+  const gross = Math.round(net * (1 + rate / 100) * 100) / 100;
+  return { net, rate, gross, kdv: Math.round((gross - net) * 100) / 100 };
+}
+export const fmtMoney = (n) => Number(n).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+
 // Birden fazla link listesini tekrarsiz birlestirir.
 export function mergeLinks(lists) {
   const out = [];
-  (lists || []).forEach((s) => splitLinks(s).forEach((l) => { if (out.indexOf(l) === -1) out.push(l); }));
+  const seen = new Set();
+  // Ayni Drive dosyasi farkli URL bicimlerinde (/d/ID/view, open?id=ID) tek sayilir.
+  (lists || []).forEach((s) => splitLinks(s).forEach((l) => { const k = fileKey(l); if (!seen.has(k)) { seen.add(k); out.push(l); } }));
   return out;
 }
 
@@ -91,9 +118,13 @@ export const isQuote = (f) => Boolean(f) && f.OdemeDurumu === 'TeklifFiyat';
 
 // 2. parametre: cihazin bagli oldugu fatura kaydi (varsa). Teklif Fiyat kaydina bagli cihaz 'proforma' sayilir.
 export function invoiceState(a, fatura) {
-  if (splitLinks(a.FaturaLink).length) return 'faturali';
-  if (a.FaturaID) return isQuote(fatura) ? 'proforma' : 'faturali';
-  if (splitLinks(a.ProformaLink).length) return 'proforma';
+  // Teklif Fiyat kaydinin belgesi cihazin eski FaturaLink'inde de duruyorsa o belge PROFORMA'dir.
+  const qkeys = isQuote(fatura) ? new Set(splitLinks(fatura.BelgeLink).map(fileKey)) : null;
+  const ownInv = splitLinks(a.FaturaLink).filter((u) => !qkeys || !qkeys.has(fileKey(u)));
+  if (ownInv.length) return 'faturali';
+  // FaturaID var ama kayit bulunamadiysa (silinmis/yuklenemedi) 'faturali' sayma: belgelere bak.
+  if (a.FaturaID && fatura) return isQuote(fatura) ? 'proforma' : 'faturali';
+  if (splitLinks(a.ProformaLink).length || (qkeys && qkeys.size)) return 'proforma';
   if (splitLinks(a.IrsaliyeLink).length || splitLinks(a.NotLink).length) return 'diger';
   return 'belgesiz';
 }
@@ -132,11 +163,21 @@ export function withInvoiceDocs(assets, faturalar) {
     const key = groupKey(a);
     if (key && order.indexOf(key) === -1) order.push(key);
     const quote = isQuote(f);
+    const qkeys = quote ? new Set(splitLinks(f.BelgeLink).map(fileKey)) : null;
+    // Teklif Fiyat kaydinin belgeleri PROFORMA'dir: fatura sutununa degil proforma sutununa gider.
+    const inv = mergeLinks([!quote && f && f.BelgeLink, splitLinks(a.FaturaLink).filter((u) => !qkeys || !qkeys.has(fileKey(u)))]);
+    // Ayni dosya tek turde gorunsun: Fatura > Proforma > Irsaliye > Not onceligi.
+    const used = new Set(inv.map(fileKey));
+    const take = (list) => mergeLinks(list).filter((u) => { const k = fileKey(u); if (used.has(k)) return false; used.add(k); return true; });
+    const pro = take([quote && f && f.BelgeLink, a.ProformaLink]);
+    const irs = take([a.IrsaliyeLink]);
+    const nt = take([a.NotLink]);
     return {
       ...a,
-      // Teklif Fiyat kaydinin belgeleri PROFORMA'dir: fatura sutununa degil proforma sutununa gider.
-      FaturaLink: mergeLinks([!quote && f && f.BelgeLink, a.FaturaLink]).join(', '),
-      ProformaLink: mergeLinks([quote && f && f.BelgeLink, a.ProformaLink]).join(', '),
+      FaturaLink: inv.join(', '),
+      ProformaLink: pro.join(', '),
+      IrsaliyeLink: irs.join(', '),
+      NotLink: nt.join(', '),
       FaturaDurum: invoiceState(a, f),
       FaturaNo: f && !quote ? faturaLabel(f) : '',
       OrtakFatura: key ? 'Fatura - ' + (order.indexOf(key) + 1) : ''

@@ -6,7 +6,7 @@ import { withInvoiceDocs } from '../faturaUtils.js';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLang, translateStatus, translateCategory } from '../i18n.jsx';
-import { timestampedFilename, downloadCsv } from '../exportUtils.js';
+import { timestampedFilename, downloadCsv, assetExportTable } from '../exportUtils.js';
 import { exportManagementReport } from '../managementReport.js';
 
 const ALL_SECTIONS = ['durum', 'kategori', 'lokasyon', 'marka', 'butce', 'garanti', 'calisan', 'sahiplik', 'ihtiyac', 'hareketler'];
@@ -191,21 +191,11 @@ export default function Raporlar() {
   const inStockCount = filteredItems.filter((a) => a.Durum === 'Stok').length;
   const generatedDate = new Date().toLocaleDateString(LOCALE_MAP[lang] || 'tr-TR', { day: '2-digit', month: 'long', year: 'numeric' });
 
-  function exportReportCsv() {
-    const headerKeys = Object.keys(items[0] || {});
-    const labelMap = {
-      ID: t('col_id'), Kategori: t('col_category'), Marka: t('col_brand'), Model: t('col_model'),
-      SeriNo: t('col_serial'), Renk: t('col_color'), Hostname: t('col_hostname'), MAC: t('col_mac'),
-      IPAdresi: t('col_ip'), Durum: t('col_status'), Lokasyon: t('col_location'), AtananKisi: t('col_assigned'),
-      Tedarikci: t('col_supplier'), Fiyat: t('col_price'), ParaBirimi: t('col_currency'), FiyatUSD: t('col_price_usd'),
-      GarantiBitisTarihi: t('col_warranty'), Notlar: t('col_notes')
-    };
-    const headers = headerKeys.map((h) => labelMap[h] || h);
-    const rows = filteredItems.map((row) => headerKeys.map((h) => {
-      if (h === 'Durum') return translateStatus(row[h], lang);
-      if (h === 'Kategori') return translateCategory(row[h], lang);
-      return row[h] ?? '';
-    }));
+  async function exportReportCsv() {
+    const fat = await api.getFaturalar().catch(() => []);
+    const ids = new Set(filteredItems.map((a) => a.ID));
+    const exportItems = withInvoiceDocs(items, fat).filter((a) => ids.has(a.ID));
+    const { headers, rows } = assetExportTable(exportItems, { t, lang, translateStatus, translateCategory, allItems: withInvoiceDocs(items, fat) });
     const csv = Papa.unparse({ fields: headers, data: rows });
     downloadCsv(csv, timestampedFilename(t('nav_reports'), 'csv'));
   }
@@ -220,7 +210,8 @@ export default function Raporlar() {
     setMgmtReportLoading(true);
     try {
       const fat = await api.getFaturalar().catch(() => []);
-      await exportManagementReport({ items: withInvoiceDocs(items, fat), needs, employees, rates, t, lang, translateCategory, translateStatus });
+      const sarf = await api.getSarfSiparisleri().catch(() => []);
+      await exportManagementReport({ items: withInvoiceDocs(items, fat), faturalar: fat, sarf, needs, employees, rates, t, lang, translateCategory, translateStatus });
     } catch (e) {
       alert(t('mgmt_report_title') + ': ' + e.message);
     } finally {

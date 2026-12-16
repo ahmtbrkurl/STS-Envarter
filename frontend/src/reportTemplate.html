@@ -36,7 +36,7 @@ html,body{margin:0;background:radial-gradient(1200px 700px at 20% -10%,#0b3350 0
 .tabs{display:flex;gap:4px}
 .tab{white-space:nowrap;padding:6px 12px;border-radius:10px;cursor:pointer;color:var(--mut);font-size:12.5px;font-weight:700;border:1px solid transparent;user-select:none}
 .tab.on{background:linear-gradient(135deg,#0a7fc0,#5a3fd0);color:#fff;box-shadow:0 4px 14px #0a7fc055}
-.chips{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}
+.chips{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .chip{font-size:11.5px;padding:4px 10px;border-radius:14px;background:#17415b;color:var(--mut);cursor:pointer;user-select:none;white-space:nowrap}
 .chip.on{background:var(--acc);color:#04202f;font-weight:700}
 table{width:100%;border-collapse:collapse;font-size:12.5px}
@@ -169,7 +169,9 @@ if(!__META.enc)document.addEventListener('DOMContentLoaded',()=>{window.__DATA=J
 </script>
 <script type="text/plain" id="appjs">
 
-const {PEOPLE,ASSETS,NEEDS}=window.__DATA;const META=window.__META;
+const {PEOPLE,ASSETS,NEEDS}=window.__DATA;const FAT=window.__DATA.FAT||[];const META=window.__META;
+const FST={TeklifFiyat:['Teklif Fiyat','Ценовое предложение'],Odenmedi:['Ödenmedi','Не оплачено'],KismenOdendi:['Kısmen Ödendi','Частично'],Odendi:['Ödendi','Оплачено'],Iade:['İade','Возврат'],Iptal:['İptal','Отменено']};
+const FSTK=Object.keys(FST);
 const B=(tr,ru)=>`<span class="b">${tr}<small>${ru}</small></span>`;
 const CATS=['Monitor','Dizustu Bilgisayar','Masaustu Bilgisayar','Yazici','Ag Cihazi','Diger'];
 const CATLBL={Monitor:'Monitör','Dizustu Bilgisayar':'Dizüstü Bilgisayar','Masaustu Bilgisayar':'Masaüstü Bilgisayar',Yazici:'Yazıcı','Ag Cihazi':'Ağ Cihazı',Diger:'Diğer'};
@@ -182,7 +184,7 @@ const dtr=s=>{const m=String(s||'').match(/^(\d{4})-(\d\d)-(\d\d)/);return m?`${
 const E=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 document.getElementById('stamp').textContent='Oluşturma / Создан: '+today;
 PEOPLE.forEach(p=>{p.dept=p.dept||'Belirtilmemiş';p.locs=(p.locs&&p.locs.length)?p.locs:['Belirsiz'];p.firma=p.firma||'—';});
-const state={tab:'ppl',firma:new Set(),invSt:'all',invCat:'all',invFrm:'all',invInv:'all',loc:new Set(),dep:new Set(),dur:new Set(['Aktif','Beklemede']),chip:'all',nchip:'open',sel:((PEOPLE.find(p=>p.durum==='Aktif')||PEOPLE[0]||{}).n||null),selAsset:null,selNeed:null,doc:0,draft:[]};
+const state={tab:'ppl',firma:new Set(),invSt:'all',invCat:'all',invFrm:'all',invInv:'all',loc:new Set(),dep:new Set(),dur:new Set(['Aktif','Beklemede']),chip:'all',nchip:'open',sel:((PEOPLE.find(p=>p.durum==='Aktif')||PEOPLE[0]||{}).n||null),selAsset:null,selNeed:null,doc:0,draft:[],fchip:'all'};
 const assetsOf=n=>ASSETS.filter(a=>a.who===n);
 
 function slic(id,get,set,vals,cnt){
@@ -208,7 +210,7 @@ function render(){
   slic('sl-loc',null,state.loc,[...new Set(PEOPLE.flatMap(p=>p.locs))].sort((a,b)=>a.localeCompare(b,'tr')),v=>PEOPLE.filter(p=>p.locs.includes(v)).length);
   slic('sl-dep',null,state.dep,uniq('dept'),v=>PEOPLE.filter(p=>p.dept===v).length);
   // tabs
-  document.getElementById('tabs').innerHTML=[['ppl','👥',B('Personel','Сотрудники')],['inv','🖥',B('Envanter','Инвентарь')],['need','🛒',B('İhtiyaç Listesi','Заявки (в системе)')]].map(([k,i,l])=>`<div class="tab ${state.tab===k?'on':''}" data-k="${k}" style="display:flex;gap:7px;align-items:center">${i}${l}</div>`).join('');
+  document.getElementById('tabs').innerHTML=[['ppl','👥',B('Personel','Сотрудники')],['inv','🖥',B('Envanter','Инвентарь')],['need','🛒',B('İhtiyaç Listesi','Заявки (в системе)')]].concat(FAT.length?[['fat','🧾',B('Faturalar','Счета')]]:[]).map(([k,i,l])=>`<div class="tab ${state.tab===k?'on':''}" data-k="${k}" style="display:flex;gap:7px;align-items:center">${i}${l}</div>`).join('');
   document.getElementById('tabs').onclick=e=>{const t=e.target.closest('.tab');if(t){state.tab=t.dataset.k;render();}};
   // chips per tab
   let chips=[];
@@ -216,9 +218,11 @@ function render(){
     chips=[['all','Tümü / Все'],['nomon','Monitör yok / Нет мон.'],['nopc','PC yok / Нет ПК'],['need','Taslakta / В проекте']].map(([k,l])=>[k,l,c[k],state.chip]);}
   if(state.tab==='need'){const SN=slicerNeeds(),c={};SN.forEach(x=>c[x.st]=(c[x.st]||0)+1);
     chips=[['open','Açık / Откр.',SN.filter(isOpen).length],['Bekleniyor','Bekleniyor / Ожид.',c.Bekleniyor||0],['Onaylandi','Onaylandı / Утв.',c.Onaylandi||0],['Karsilandi','Karşılandı / Закрыто',c.Karsilandi||0],['Iptal','İptal / Отм.',c.Iptal||0],['all','Tümü / Все',SN.length]].map(([k,l,n])=>[k,l,n,state.nchip]);}
+  if(state.tab==='fat'){const c={};FAT.forEach(f=>c[f.pay]=(c[f.pay]||0)+1);
+    chips=[['all','Tümü / Все',FAT.length]].concat(FSTK.filter(k=>c[k]).map(k=>[k,FST[k][0]+' / '+FST[k][1],c[k]])).map(([k,l,n])=>[k,l,n,state.fchip]);}
   const ch=document.getElementById('chips');
   ch.innerHTML=chips.map(([k,l,n,cur])=>`<span class="chip ${cur===k?'on':''}" data-k="${k}">${l} (${n})</span>`).join('');
-  ch.onclick=e=>{const c=e.target.closest('.chip');if(!c)return;if(state.tab==='ppl')state.chip=c.dataset.k;else state.nchip=c.dataset.k;render();};
+  ch.onclick=e=>{const c=e.target.closest('.chip');if(!c)return;if(state.tab==='ppl')state.chip=c.dataset.k;else if(state.tab==='fat')state.fchip=c.dataset.k;else state.nchip=c.dataset.k;render();};
   renderKpi(base);renderMain(base);renderDetail();renderBars(base);renderDraft();
 }
 function renderKpi(base){
@@ -251,6 +255,13 @@ function renderMain(base){
     h=`<div style="position:sticky;top:0;z-index:2;background:#0c2e45;padding:7px 10px;display:flex;flex-wrap:wrap;gap:5px;align-items:center;border-bottom:1px solid var(--ln)">`+
       grp('Durum / Статус','invSt',[['all','Tümü / Все'],...sts.map(x=>[x,x+' / '+(STRU[x]||x)])])+grp('Kategori / Категория','invCat',[['all','Tümü / Все'],...cts.map(c=>[c,(CATLBL[c]||c)+' / '+(CATRU[c]||c)])])+grp('Teslim formu / Акт','invFrm',[['all','Tümü / Все'],['yes','Var / Есть'],['no','Yok / Нет']])+grp('Fatura / Счёт','invInv',[['all','Tümü / Все'],['yes','Var / Есть'],['no','Yok / Нет']])+`<span style="margin-left:auto;color:var(--mut);font-size:12px">${list.length} kayıt / записей</span></div><table><thead><tr><th>ID</th><th>${B('Kategori','Категория')}</th><th>${B('Marka / Model','Марка / Модель')}</th><th class="c">${B('Durum','Статус')}</th><th>${B('Atanan Kişi','Назначен')}</th><th>${B('Firma','Фирма')}</th><th>${B('Lokasyon','Локация')}</th><th class="n">${B('Fiyat','Цена')}</th><th class="c">${B('Fatura','Счёт')}</th><th class="c">${B('Teslim Formu','Акт')}</th></tr></thead><tbody>`+
     list.map(a=>`<tr class="r ${state.selAsset===a.id?'sel':''}" data-a="${E(a.id)}"><td>${E(a.id)}</td><td>${E(CATLBL[a.cat]||a.cat)}</td><td>${E(a.m)}</td><td class="c"><span class="tag ${a.st==='Kullanimda'?'y':a.st==='Stok'?'i':'g'}">${E(a.st)}</span></td><td>${E(a.who)}</td><td>${E((PEOPLE.find(p=>p.n===a.who)||{}).firma||'—')}</td><td>${E(a.loc)}</td><td class="n">${a.price?fmt(a.price)+' '+E(a.cur):''}</td><td class="c">${link(a.inv,'📄')}</td><td class="c">${link(a.frm,'✍')}</td></tr>`).join('')+'</tbody></table>';
+  }else if(state.tab==='fat'){
+    const list=FAT.filter(f=>state.fchip==='all'||f.pay===state.fchip);
+    const sm={};FAT.forEach(f=>{if(!f.has)return;const g=(sm[f.pay]=sm[f.pay]||{});const c=(g[f.cur]=g[f.cur]||{n:0,g:0});c.n+=f.net;c.g+=f.gross;});
+    const sumH=FSTK.filter(k=>sm[k]).map(k=>`<div class="kpi ck ${k==='Odendi'?'ok':k==='Odenmedi'||k==='KismenOdendi'?'bad':''}" style="min-width:210px;cursor:default"><div class="l">${FST[k][0]} / ${FST[k][1]}</div>${Object.keys(sm[k]).map(cur=>`<div style="font-size:12.5px;margin-top:3px"><b>${fmt2(sm[k][cur].n)} ${E(cur)}</b> <span style="color:var(--mut)">KDV hariç / без НДС</span><br><b>${fmt2(sm[k][cur].g)} ${E(cur)}</b> <span style="color:var(--mut)">KDV dahil / с НДС</span></div>`).join('')}</div>`).join('');
+    h=`<div style="display:flex;flex-wrap:wrap;gap:8px;padding:8px 10px;border-bottom:1px solid var(--ln)">${sumH||'<span style="color:var(--mut)">—</span>'}</div>`+
+    `<table><thead><tr><th>ID</th><th>${B('Fatura / Proforma No','№ счёта / проформы')}</th><th>${B('Tedarikçi','Поставщик')}</th><th class="c">${B('Tarih','Дата')}</th><th class="n">${B('Tutar (KDV hariç)','Сумма (без НДС)')}</th><th class="n">${B('KDV dahil','С НДС')}</th><th class="c">${B('Durum','Статус')}</th><th class="c">${B('Cihaz/Satır','Устр./строк')}</th><th>${B('Belgeler','Документы')}</th></tr></thead><tbody>`+
+    list.map(f=>`<tr><td>${E(f.id)}</td><td>${E(f.no||'—')}</td><td>${E(f.sup||'—')}</td><td class="c">${E(dtr(f.date)||'—')}</td><td class="n">${f.has?fmt2(f.net)+' '+E(f.cur):'—'}</td><td class="n">${f.has?fmt2(f.gross)+' '+E(f.cur)+' <span style="color:var(--mut)">(%'+f.rate+')</span>':'—'}</td><td class="c"><span class="tag ${f.pay==='Odendi'?'y':f.pay==='TeklifFiyat'?'i':f.pay==='Iptal'||f.pay==='Iade'?'g':'n'}">${E((FST[f.pay]||[f.pay])[0])}</span></td><td class="c">${f.n}</td><td>${link(f.docs,'Belge ')}</td></tr>`).join('')+`</tbody></table>`;
   }else{
     const list=needList(),tot=list.filter(isOpen).reduce((s,x)=>s+x.try,0);
     h=`<table><thead><tr><th>ID</th><th>${B('Personel','Сотрудник')}</th><th>${B('Departman','Отдел')}</th><th>${B('Kategori','Категория')}</th><th>${B('Malzeme','Наименование')}</th><th class="n">${B('Tutar (₺)','Сумма (₺)')}</th><th class="c">${B('Durum','Статус')}</th><th class="c">${B('Planlanan','План')}</th><th class="c">${B('Taslak','Проект')}</th></tr></thead><tbody>`+
@@ -276,7 +287,7 @@ function renderNeedDetail(x){const el=document.getElementById('detail'),sub=docu
    (isOpen(x)?`<div style="margin-top:8px">${(()=>{const d=state.draft.find(q=>q.ref===x.id);return (d?`<div style="margin-bottom:6px"><span class="tag y">✔ Taslakta: ${TY[d.type][0]} / ${TY[d.type][1]}</span></div>`:'')+['prio','change','cancel'].map(t=>`<button class="btn ${d&&d.type===t?'':'g'}" style="margin-right:5px" onclick="addRef('${x.id}','${t}')">${t==='prio'?'⭐':t==='change'?'✏':'✖'} ${TY[t][0]} / ${TY[t][1]}</button>`).join('')})()}</div>`:'');}
 function docsFor(p){const d=[],seen=new Set(),add=(t,k,u)=>{if(!seen.has(u)){seen.add(u);d.push({t,k,u});}};
   const pp=PEOPLE.find(x=>x.n===p);
-  if(state.selAsset){const a=ASSETS.find(x=>x.id===state.selAsset);if(a){a.inv.forEach(u=>add('📄 '+a.id,'Fatura / Счёт',u));a.frm.forEach((u,i)=>add('✍ Form '+(i+1),'Teslim Formu / Акт',u));}return d;}
+  if(state.selAsset){const a=ASSETS.find(x=>x.id===state.selAsset);if(a){a.inv.forEach(u=>add('📄 '+a.id,'Fatura / Счёт',u));(a.pro||[]).forEach(u=>add('📑 '+a.id,'Proforma / Проформа',u));(a.irs||[]).forEach(u=>add('🚚 '+a.id,'İrsaliye / Накладная',u));(a.nt||[]).forEach(u=>add('📎 '+a.id,'Not / Заметка',u));a.frm.forEach((u,i)=>add('✍ Form '+(i+1),'Teslim Formu / Акт',u));}return d;}
   if(pp)pp.frm.forEach((u,i)=>add('✍ Form '+(i+1),'Teslim Formu / Акт',u));
   assetsOf(p).forEach(a=>a.inv.forEach(u=>add('📄 '+a.id,'Fatura / Счёт',u)));return d;}
 function renderDetail(){

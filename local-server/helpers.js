@@ -129,7 +129,7 @@ const SARF_SIPARIS_HEADERS = [
 // Satirlarda ise sadece FaturaID tutulur.
 const FATURA_HEADERS = [
   'ID', 'FaturaNo', 'Tedarikci', 'FaturaTarihi', 'Tutar', 'ParaBirimi',
-  'OdemeDurumu', 'OdemeTarihi', 'BelgeLink', 'Notlar', 'OlusturmaTarihi', 'SonGuncelleme'
+  'OdemeDurumu', 'OdemeTarihi', 'BelgeLink', 'Notlar', 'OlusturmaTarihi', 'SonGuncelleme', 'KDVOrani'
 ];
 const PERSONEL_TALEP_HEADERS = ['ID', 'PersonelAdi', 'Departman', 'Kategori', 'Adet', 'UrunLinki', 'Notlar', 'MevcutEkipmanUyarisi', 'Durum', 'OlusturmaTarihi'];
 
@@ -465,6 +465,8 @@ async function updateNeed(id, data, rates) {
 const PROTECTED_FROM_BLANKING = ENVANTER_HEADERS.filter((h) => ['Durum', 'Lokasyon', 'LokasyonDetay', 'AtananKisi', 'Notlar', 'SonGuncelleme', 'ID', 'OlusturmaTarihi'].indexOf(h) === -1);
 
 async function createAsset(data, user) {
+  data = Object.assign({}, data);
+  delete data.FaturaID; // yalniz linkFatura baglar
   const now = nowStr();
   const finalAssignee = CLEAR_ASSIGNEE_STATUSES.indexOf(data.Durum) !== -1 ? '' : (data.AtananKisi || '');
   const id = await withIdLock(async () => {
@@ -517,6 +519,11 @@ async function updateAsset(id, data, user) {
     const incoming = data[h];
     const isBlank = incoming === '' || incoming === null || incoming === undefined;
     if (isBlank && current[h]) delete data[h];
+  });
+
+  // Belge sutunlari formdan bos gelirse silinmesin (temizlemek icin importAssetDocs / belge islemleri kullanilir).
+  ['NotLink', 'IrsaliyeLink', 'ProformaLink', 'FaturaLink'].forEach((h) => {
+    if ((data[h] === '' || data[h] === null) && current[h]) delete data[h];
   });
 
   const targetDurum = data.Durum !== undefined ? data.Durum : current.Durum;
@@ -889,7 +896,8 @@ async function patchRowsById(sheetName, fallbackHeaders, patchesById) {
 
 function isMissingSheetError(err) {
   const msg = String((err && err.message) || err || '') + ' ' + String((err && err.response && err.response.data && JSON.stringify(err.response.data)) || '');
-  return /unable to parse range|not found|does not exist|bulunamad/i.test(msg);
+  // Yalniz 'sekme yok' durumu: yanlis SPREADSHEET_ID (404 'Requested entity was not found') gizlenmesin.
+  return /unable to parse range|does not exist|sheet.*not found|bulunamad.*sekme/i.test(msg);
 }
 
 async function nextFaturaId() {
@@ -967,7 +975,9 @@ async function linkFatura(faturaId, needIds, sarfIds, assetIds) {
   assetRows.forEach((a) => { assetPatch[a.ID] = { FaturaID: faturaId }; });
   if (assetRows.length) await patchRowsById(SHEET_NAMES.ENVANTER, ENVANTER_FATURA_HEADERS, assetPatch);
 
-  const docs = mergeLinks([fatura.BelgeLink].concat(needRows.map((n) => n.ProformaLink), sarfRows.map((s) => s.ProformaLink), assetRows.map((a) => a.FaturaLink)));
+  // Teklif Fiyat (proforma) kaydina cihazlarin PROFORMA belgeleri, gercek faturaya cihazlarin FATURA belgeleri eklenir.
+  const isQuote = fatura.OdemeDurumu === 'TeklifFiyat';
+  const docs = mergeLinks([fatura.BelgeLink].concat(needRows.map((n) => n.ProformaLink), sarfRows.map((s) => s.ProformaLink), assetRows.map((a) => (isQuote ? a.ProformaLink : a.FaturaLink))));
   if (docs !== String(fatura.BelgeLink || '')) {
     await patchRowsById(SHEET_NAMES.FATURALAR, FATURA_HEADERS, { [faturaId]: { BelgeLink: docs, SonGuncelleme: nowStr() } });
   }
@@ -1015,7 +1025,29 @@ async function importAssetDocs(rows) {
   return { updated: n, message: n + ' cihazin belge alanlari guncellendi.' };
 }
 
+// Fatura alanlarini dogrular/normallestirir (iki backend'de ayni): durum listesi, Tutar >= 0, KDV orani 0-100.
+function validateFaturaData(data) {
+  data = data || {};
+  if (data.OdemeDurumu !== undefined && data.OdemeDurumu !== '' && ODEME_DURUMU_OPTIONS.indexOf(data.OdemeDurumu) === -1) {
+    throw new Error('Gecersiz odeme durumu: ' + data.OdemeDurumu);
+  }
+  // '1.234,56' (virgul varsa noktalar binlik ayracidir) ve '1234.56' bicimlerini kabul eder.
+  const num = (v) => { const s = String(v).trim().replace(/\s/g, ''); return Number(s.indexOf(',') !== -1 ? s.replace(/\./g, '').replace(',', '.') : s); };
+  if (data.Tutar !== undefined && data.Tutar !== '' && data.Tutar !== null) {
+    const n = num(data.Tutar);
+    if (!Number.isFinite(n) || n < 0) throw new Error('Gecersiz tutar: ' + data.Tutar);
+    data.Tutar = n;
+  }
+  if (data.KDVOrani !== undefined && data.KDVOrani !== '' && data.KDVOrani !== null) {
+    const n = num(data.KDVOrani);
+    if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error('Gecersiz KDV orani (0-100): ' + data.KDVOrani);
+    data.KDVOrani = n;
+  }
+  return data;
+}
+
 async function createFatura(data, needIds, sarfIds, assetIds) {
+  data = validateFaturaData(Object.assign({}, data));
   const now = nowStr();
   const id = await withIdLock(async () => {
     const newId = await nextFaturaId();
@@ -1037,6 +1069,7 @@ async function createFatura(data, needIds, sarfIds, assetIds) {
 }
 
 async function updateFatura(id, data, needIds, sarfIds, assetIds) {
+  data = validateFaturaData(Object.assign({}, data));
   const existing = (await getFaturalar()).find((f) => f.ID === id);
   if (!existing) throw new Error('Fatura bulunamadi: ' + id);
   const patch = { SonGuncelleme: nowStr() };

@@ -44,8 +44,8 @@ export default function YonetimRaporu() {
     setBusy(true);
     try {
       if (!endpointFixed) localStorage.setItem(EP_KEY, ep);
-      const [employees, inventory, needs, faturalar, rates] = await Promise.all([api.getEmployees(), api.getInventory(), api.getNeeds(), api.getFaturalar(), api.getCurrentRates().catch(() => null)]);
-      const data = buildReportData({ employees, inventory: withInvoiceDocs(inventory, faturalar), needs, faturalar });
+      const [employees, inventory, needs, faturalar, rates, sarf] = await Promise.all([api.getEmployees(), api.getInventory(), api.getNeeds(), api.getFaturalar(), api.getCurrentRates().catch(() => null), api.getSarfSiparisleri().catch(() => [])]);
+      const data = buildReportData({ employees, inventory: withInvoiceDocs(inventory, faturalar), needs, faturalar, sarf });
       const built = await buildManagementHtml({ template, data, endpoint: ep, validDays: Number(days) || 30, encrypted, rates });
       // ONCE sunucuya kaydet (basarisizsa dosya indirilmez - kayitsiz/gecersiz rapor olusmasin).
       await api.yonetimRaporKaydet({ raporId: built.raporId, authHash: built.authHash, sonKullanma: built.expires, aciklama: note.trim(), pin: built.pin }, userName);
