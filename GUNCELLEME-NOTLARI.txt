@@ -171,3 +171,8 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Teklif Fiyat kaydina bagli cihaz "faturali" SAYILMAZ: Envanter filtresinde "Sadece proformali"; export'ta kaydin belgeleri Proforma sutununa gider, Fatura No bos.
 - Cihaz kartindan fatura yuklenince cihaz Teklif Fiyat kaydina bagliysa kayit "Odenmedi" (gercek fatura) olur.
 - Degisen: faturaUtils.js, i18n.jsx, Faturalar/AssetDetail/Envanter/MalzemeGirisCikis.jsx
+
+=== Faturalar: diger belgeler + durum bazinda tutar toplamlari ===
+- Fatura duzenleme penceresi ve tablodaki belge sutunu: bagli cihaz/satirlarin Proforma / Irsaliye / Not-Resim belgeleri de (etiketli, salt okunur) gosterilir.
+- Ustteki durum kartlari (Teklif Fiyat, Odenmedi, Kismen Odendi, Odendi, Iade, Iptal): adedin altinda para birimine gore tutar toplami.
+- Degisen: faturaUtils.js (extraDocsFor), i18n.jsx, pages/Faturalar.jsx

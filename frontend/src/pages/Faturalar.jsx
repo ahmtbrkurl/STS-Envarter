@@ -5,7 +5,7 @@ import Modal from '../components/Modal.jsx';
 import { MonthlyPlanExportModal } from './Ihtiyaclar.jsx';
 import { useLang, translateCategory } from '../i18n.jsx';
 import {
-  ODEME_DURUMU_OPTIONS, odemeDurumuLabel, odemeBadgeClass, fileToBase64, splitLinks, faturaLabel, fileKey
+  ODEME_DURUMU_OPTIONS, odemeDurumuLabel, odemeBadgeClass, fileToBase64, splitLinks, faturaLabel, fileKey, extraDocsFor
 } from '../faturaUtils.js';
 
 const STATUS_FILTERS = ['Hepsi', ...ODEME_DURUMU_OPTIONS];
@@ -219,6 +219,20 @@ export default function Faturalar() {
     return c;
   }, [faturalar]);
 
+  // Durum bazinda tutar toplamlari (para birimine gore ayri) - tum faturalar uzerinden
+  const totals = useMemo(() => {
+    const tt = {};
+    faturalar.forEach((f) => {
+      const amt = Number(f.Tutar);
+      if (!f.Tutar || Number.isNaN(amt)) return;
+      const st = f.OdemeDurumu || 'Odenmedi';
+      const cur = f.ParaBirimi || 'TRY';
+      tt[st] = tt[st] || {};
+      tt[st][cur] = (tt[st][cur] || 0) + amt;
+    });
+    return tt;
+  }, [faturalar]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = faturalar
@@ -325,6 +339,11 @@ export default function Faturalar() {
           <div key={k} className="stat-card">
             <div className="label">{odemeDurumuLabel(k, lang)}</div>
             <div className="value" style={k === 'Odenmedi' && (counts[k] || 0) > 0 ? { color: 'var(--red)' } : undefined}>{counts[k] || 0}</div>
+            <div className="mono" style={{ fontSize: 12, marginTop: 4, minHeight: 18, opacity: 0.85 }}>
+              {Object.keys(totals[k] || {}).length === 0 ? <span style={{ opacity: 0.4 }}>—</span> : Object.entries(totals[k]).map(([cur, v]) => (
+                <div key={cur}>{v.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} {cur}</div>
+              ))}
+            </div>
           </div>
         ))}
       </div>
@@ -391,6 +410,7 @@ export default function Faturalar() {
                       {docs.length === 0 ? '—' : docs.map((u, i) => (
                         <div key={i}><a href={u} target="_blank" rel="noreferrer">{t('needs_proforma_doc_label')} {i + 1} ↗</a></div>
                       ))}
+                      <ExtraDocs docs={extraDocsFor(linked.assets, linked.needs, f.BelgeLink)} t={t} compact />
                     </td>
                     <td className="no-print" onClick={(e) => e.stopPropagation()}>
                       <button className="btn btn-ghost btn-sm" onClick={() => openModal({ id: f.ID })}>{t('needs_edit')}</button>
@@ -437,6 +457,27 @@ export default function Faturalar() {
 }
 
 // ============ Fatura olustur / duzenle ============
+// Cihaz/satir kartlarindaki proforma, irsaliye, not belgeleri (etiketli, salt okunur linkler)
+function ExtraDocs({ docs, t, compact }) {
+  if (!docs || !docs.length) return null;
+  const label = { proforma: t('doc_proforma'), irsaliye: t('doc_irsaliye'), not: t('doc_not') };
+  const n = {};
+  return (
+    <div style={compact ? { marginTop: 4 } : undefined}>
+      {docs.map((d, i) => {
+        n[d.kind] = (n[d.kind] || 0) + 1;
+        const refs = d.refs.length > 2 ? d.refs.slice(0, 2).join(', ') + ' +' + (d.refs.length - 2) : d.refs.join(', ');
+        return (
+          <div key={i} style={{ marginBottom: compact ? 0 : 4 }}>
+            <a href={d.url} target="_blank" rel="noreferrer" style={compact ? { fontSize: 12 } : undefined}>{label[d.kind]} {n[d.kind]} ↗</a>
+            {refs && <span className="page-sub" style={{ fontSize: 11, marginLeft: 6 }}>{refs}</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function FaturaModal({ fatura, needs, siparisler, assets, lists, onClose, onSaved, onDocsChanged }) {
   const { t, lang } = useLang();
   const isNew = !fatura;
@@ -494,6 +535,13 @@ function FaturaModal({ fatura, needs, siparisler, assets, lists, onClose, onSave
     });
     return out;
   }, [needs, siparisler, assets, fatura, initialKeys, lang, t]);
+
+  // Secili cihazlarin / satirlarin diger belgeleri (proforma, irsaliye, not): salt okunur gosterim
+  const extraDocs = useMemo(() => extraDocsFor(
+    assets.filter((a) => selected.has('asset:' + a.ID)),
+    needs.filter((n) => selected.has('need:' + n.ID)),
+    fatura && fatura.BelgeLink
+  ), [assets, needs, selected, fatura]);
 
   const shownRows = useMemo(() => {
     const q = rowSearch.trim().toLowerCase();
@@ -684,6 +732,12 @@ function FaturaModal({ fatura, needs, siparisler, assets, lists, onClose, onSave
               <input type="file" hidden onChange={handleFileUpload} disabled={uploading} />
             </label>
             {uploadError && <div className="error-text" style={{ marginTop: 8 }}>{uploadError}</div>}
+            {extraDocs.length > 0 && (
+              <div style={{ marginTop: 12 }}>
+                <div className="page-sub" style={{ marginBottom: 4 }}>{t('inv_other_docs')}</div>
+                <ExtraDocs docs={extraDocs} t={t} />
+              </div>
+            )}
           </>
         )}
 

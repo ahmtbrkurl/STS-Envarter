@@ -673,6 +673,7 @@ const DICT = {
   inv_migrate_existing: { tr: '({k} grup belgesi zaten bir fatura kaydında olduğu için YENİ kayıt açılmadan o faturaya bağlanacak.)', ru: '({k} групп уже есть в существующих счетах — будут привязаны к ним без создания новых.)', en: '({k} groups already exist in an invoice record and will be linked to it, no new record.)' },
   inv_migrate_quote: { tr: '({q} grup sadece proformalı: "Teklif Fiyat" olarak, faturası beklenen kayıt açılacak. Fatura gelince cihaz kartından veya Faturalar\'dan faturayı ekleyin.)', ru: '({q} групп только с проформой: будут созданы записи «Ценовое предложение» — счёт ожидается.)', en: '({q} proforma-only groups will be created as "Price Quote" records, awaiting the invoice.)' },
   detail_quote_to_invoice: { tr: 'teklif → fatura oldu, ödeme bekleniyor', ru: 'предложение → счёт, ожидается оплата', en: 'quote → invoice, awaiting payment' },
+  inv_other_docs: { tr: 'Bağlı cihaz/satırların diğer belgeleri (proforma, irsaliye, not):', ru: 'Другие документы связанных устройств/строк (проформа, накладная, заметка):', en: 'Other documents of linked devices/rows (proforma, delivery note, note):' },
   inv_migrate_done: { tr: '{m} fatura kaydı oluşturuldu. Fatura no / tutar bilgilerini tamamlayın.', ru: 'Создано записей: {m}. Заполните номер и сумму.', en: '{m} invoice records created. Please complete invoice no. / amount.' },
   inv_kind_rows: { tr: 'Satırlar', ru: 'Строки', en: 'Lines' },
   inv_kind_assets: { tr: 'Cihazlar (Envanter)', ru: 'Устройства (инвентарь)', en: 'Devices (Inventory)' },

@@ -98,6 +98,27 @@ export function invoiceState(a, fatura) {
   return 'belgesiz';
 }
 
+// Bir faturaya bagli cihaz/ihtiyac satirlarinin DIGER belgeleri (proforma, irsaliye, not) - faturanin kendi
+// belgelerinde olmayanlar, tekrarsiz. Donus: [{ kind: 'proforma'|'irsaliye'|'not', url, refs: ['IT-0001', ...] }]
+export function extraDocsFor(assets, needs, belgeLink) {
+  const have = new Set(splitLinks(belgeLink).map(fileKey));
+  const out = []; const idx = {};
+  const add = (kind, url, ref) => {
+    const k = kind + '|' + fileKey(url);
+    if (kind === 'proforma' && have.has(fileKey(url))) return;
+    if (idx[k] === undefined) { idx[k] = out.length; out.push({ kind, url, refs: [] }); }
+    if (ref && out[idx[k]].refs.indexOf(ref) === -1) out[idx[k]].refs.push(ref);
+  };
+  (assets || []).forEach((a) => {
+    splitLinks(a.ProformaLink).forEach((u) => add('proforma', u, a.ID));
+    splitLinks(a.IrsaliyeLink).forEach((u) => add('irsaliye', u, a.ID));
+    splitLinks(a.NotLink).forEach((u) => add('not', u, a.ID));
+  });
+  (needs || []).forEach((n) => splitLinks(n.ProformaLink).forEach((u) => add('proforma', u, n.ID)));
+  const order = { proforma: 0, irsaliye: 1, not: 2 };
+  return out.sort((x, y) => order[x.kind] - order[y.kind]);
+}
+
 // Cihaz listesini Faturalar'daki baglantiyla zenginlestirir (export/rapor icin):
 // FaturaLink = bagli faturanin belgeleri + cihazin kendi (eski) belgeleri, tekrarsiz.
 // FaturaNo = bagli fatura numarasi (yoksa fatura kayit ID'si).
