@@ -198,8 +198,11 @@ export default function AssetDetail() {
       const f = asset.FaturaID ? faturalar.find((x) => x.ID === asset.FaturaID) : null;
       let note = '';
       if (f && res.url) {
-        await api.updateFatura(f.ID, { BelgeLink: mergeLinks([f.BelgeLink, res.url]).join(', ') });
-        note = t('detail_added_to_invoice') + ' ' + f.ID;
+        // Teklif Fiyat (proforma) kaydina gercek fatura geldi: kayit artik fatura, odeme bekleniyor.
+        const patch = { BelgeLink: mergeLinks([f.BelgeLink, res.url]).join(', ') };
+        if (f.OdemeDurumu === 'TeklifFiyat') patch.OdemeDurumu = 'Odenmedi';
+        await api.updateFatura(f.ID, patch);
+        note = t('detail_added_to_invoice') + ' ' + f.ID + (patch.OdemeDurumu ? ' (' + t('detail_quote_to_invoice') + ')' : '');
       } else if (res.url) {
         const r = await api.createFatura({ Tedarikci: asset.Tedarikci || '', FaturaTarihi: asset.SatinAlmaTarihi || '', BelgeLink: res.url, OdemeDurumu: 'Odenmedi', Notlar: 'Envanter kartindan yuklendi: ' + asset.ID }, [], [], [asset.ID]);
         note = t('detail_invoice_created') + ' ' + r.id;

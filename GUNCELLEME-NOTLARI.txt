@@ -164,3 +164,10 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Fatura/Proforma No, Tedarikci, Fatura Tarihi, Tutar, Bagli Satir/Cihaz (adet), Odeme Durumu, Belgeler (adet) basliklari tiklanabilir.
 - Tiklama: kucukten buyuge (▲) -> buyukten kucuge (▼) -> varsayilan (tarih yeni->eski). Bos degerler hep sonda.
 - Degisen: frontend/src/pages/Faturalar.jsx
+
+=== Proformali cihazlar da Faturalar'a aktarilir (Teklif Fiyat = fatura bekleniyor) ===
+- "Envanter belgelerini aktar": FaturaLink'i olmayip sadece ProformaLink'i olan cihazlar da gruplanir (ayni proforma = tek kayit).
+  Yeni kayit durumu "Teklif Fiyat", not: "Proforma - fatura bekleniyor". Proforma dosyasi zaten bir fatura kaydinda varsa o kayda baglanir.
+- Teklif Fiyat kaydina bagli cihaz "faturali" SAYILMAZ: Envanter filtresinde "Sadece proformali"; export'ta kaydin belgeleri Proforma sutununa gider, Fatura No bos.
+- Cihaz kartindan fatura yuklenince cihaz Teklif Fiyat kaydina bagliysa kayit "Odenmedi" (gercek fatura) olur.
+- Degisen: faturaUtils.js, i18n.jsx, Faturalar/AssetDetail/Envanter/MalzemeGirisCikis.jsx

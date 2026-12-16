@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Papa from 'papaparse';
-import { withInvoiceDocs, invoiceState } from '../faturaUtils.js';
+import { withInvoiceDocs, invoiceState, buildFaturaMap } from '../faturaUtils.js';
 import { api } from '../api';
 import StatusBadge from '../components/StatusBadge.jsx';
 import AssetForm from './AssetForm.jsx';
@@ -59,11 +59,12 @@ export default function Envanter() {
 
   useEffect(load, []);
 
+  const faturaMapAll = useMemo(() => buildFaturaMap(faturalar), [faturalar]);
   const filtered = useMemo(() => {
     return items.filter((a) => {
       if (statusFilter && a.Durum !== statusFilter) return false;
       if (invoiceFilter) {
-        const st = invoiceState(a);
+        const st = invoiceState(a, faturaMapAll[a.FaturaID]);
         if (invoiceFilter === 'faturali' && st !== 'faturali') return false;
         if (invoiceFilter === 'faturasiz' && st === 'faturali') return false;
         if (invoiceFilter === 'proforma' && st !== 'proforma') return false;
@@ -84,7 +85,7 @@ export default function Envanter() {
       }
       return true;
     });
-  }, [items, search, statusFilter, invoiceFilter, locationFilter, kategoriFilter, markaFilter, atananFilter, ownershipFilter, dateFrom, dateTo]);
+  }, [items, search, statusFilter, invoiceFilter, locationFilter, kategoriFilter, markaFilter, atananFilter, ownershipFilter, dateFrom, dateTo, faturaMapAll]);
 
   useEffect(() => { setVisibleCount(PAGE_SIZE); }, [search, statusFilter, invoiceFilter, locationFilter, kategoriFilter, markaFilter, atananFilter, ownershipFilter, dateFrom, dateTo]);
 

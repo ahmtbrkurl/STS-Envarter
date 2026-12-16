@@ -33,7 +33,7 @@ function buildInvoiceRows(chosen, needs, faturalar) {
     const direct = faturaById[String(a.FaturaID || '')];
     if (direct) {
       const urls = splitLinks(direct.BelgeLink);
-      const base = { type: 'invoice', no: direct.FaturaNo || '', supplier: direct.Tedarikci || a.Tedarikci || '', date: direct.FaturaTarihi || '', amount: direct.Tutar || '', cur: direct.ParaBirimi || '', pay: direct.OdemeDurumu || '' };
+      const base = { type: direct.OdemeDurumu === 'TeklifFiyat' ? 'proforma' : 'invoice', no: direct.OdemeDurumu === 'TeklifFiyat' ? '' : (direct.FaturaNo || ''), supplier: direct.Tedarikci || a.Tedarikci || '', date: direct.FaturaTarihi || '', amount: direct.Tutar || '', cur: direct.ParaBirimi || '', pay: direct.OdemeDurumu || '' };
       if (urls.length === 0) add({ ...base, url: '' });
       urls.forEach((url) => add({ ...base, url }));
     }

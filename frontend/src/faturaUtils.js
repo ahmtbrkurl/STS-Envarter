@@ -86,8 +86,13 @@ function groupKey(a) {
 
 // Cihaz listesinin fatura durumu: 'faturali' | 'proforma' (faturasiz ama proformasi var) | 'belgesiz' (hic belge yok)
 // | 'diger' (sadece irsaliye/not var). 'faturasiz' filtresi = proforma + belgesiz + diger.
-export function invoiceState(a) {
-  if (a.FaturaID || splitLinks(a.FaturaLink).length) return 'faturali';
+// Teklif Fiyat durumundaki fatura kaydi = proforma (fatura bekleniyor); gercek fatura sayilmaz.
+export const isQuote = (f) => Boolean(f) && f.OdemeDurumu === 'TeklifFiyat';
+
+// 2. parametre: cihazin bagli oldugu fatura kaydi (varsa). Teklif Fiyat kaydina bagli cihaz 'proforma' sayilir.
+export function invoiceState(a, fatura) {
+  if (splitLinks(a.FaturaLink).length) return 'faturali';
+  if (a.FaturaID) return isQuote(fatura) ? 'proforma' : 'faturali';
   if (splitLinks(a.ProformaLink).length) return 'proforma';
   if (splitLinks(a.IrsaliyeLink).length || splitLinks(a.NotLink).length) return 'diger';
   return 'belgesiz';
@@ -105,10 +110,14 @@ export function withInvoiceDocs(assets, faturalar) {
     const f = a.FaturaID ? map[a.FaturaID] : null;
     const key = groupKey(a);
     if (key && order.indexOf(key) === -1) order.push(key);
+    const quote = isQuote(f);
     return {
       ...a,
-      FaturaLink: mergeLinks([f && f.BelgeLink, a.FaturaLink]).join(', '),
-      FaturaNo: f ? faturaLabel(f) : '',
+      // Teklif Fiyat kaydinin belgeleri PROFORMA'dir: fatura sutununa degil proforma sutununa gider.
+      FaturaLink: mergeLinks([!quote && f && f.BelgeLink, a.FaturaLink]).join(', '),
+      ProformaLink: mergeLinks([quote && f && f.BelgeLink, a.ProformaLink]).join(', '),
+      FaturaDurum: invoiceState(a, f),
+      FaturaNo: f && !quote ? faturaLabel(f) : '',
       OrtakFatura: key ? 'Fatura - ' + (order.indexOf(key) + 1) : ''
     };
   });

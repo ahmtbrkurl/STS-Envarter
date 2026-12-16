@@ -107,10 +107,14 @@ export default function Faturalar() {
   const legacyGroups = useMemo(() => {
     const groups = {};
     assets.forEach((a) => {
-      const links = splitLinks(a.FaturaLink);
-      if (!links.length || a.FaturaID) return;
-      const key = links.slice().sort().join('|');
-      (groups[key] = groups[key] || { links, assets: [] }).assets.push(a);
+      if (a.FaturaID) return;
+      // Fatura belgesi varsa fatura grubu; yoksa ama proforma varsa PROFORMA grubu (fatura bekleniyor = Teklif Fiyat).
+      const inv = splitLinks(a.FaturaLink);
+      const links = inv.length ? inv : splitLinks(a.ProformaLink);
+      if (!links.length) return;
+      const kind = inv.length ? 'invoice' : 'proforma';
+      const key = kind + ':' + links.slice().sort().join('|');
+      (groups[key] = groups[key] || { links, kind, assets: [] }).assets.push(a);
     });
     // Belgesi ZATEN bir fatura kaydinda olan gruplar o faturaya baglanir (mukerrer fatura acilmaz).
     const fileId = (u) => { const m = String(u).match(/\/d\/([^/?#]+)/) || String(u).match(/[?&]id=([^&]+)/); return m ? m[1] : u; };
@@ -169,7 +173,8 @@ export default function Faturalar() {
   }
   async function migrateLegacy() {
     const n = legacyGroups.reduce((s, g) => s + g.assets.length, 0);
-    if (!confirm(t('inv_migrate_confirm').replace('{n}', n).replace('{m}', legacyGroups.filter((g) => !g.existing).length) + '\n' + t('inv_migrate_existing').replace('{k}', legacyGroups.filter((g) => g.existing).length))) return;
+    const q = legacyGroups.filter((g) => g.kind === 'proforma' && !g.existing).length;
+    if (!confirm(t('inv_migrate_confirm').replace('{n}', n).replace('{m}', legacyGroups.filter((g) => !g.existing).length) + '\n' + t('inv_migrate_existing').replace('{k}', legacyGroups.filter((g) => g.existing).length) + (q ? '\n' + t('inv_migrate_quote').replace('{q}', q) : ''))) return;
     setMigrating(true);
     setError('');
     let done = 0;
@@ -185,8 +190,8 @@ export default function Faturalar() {
           Tedarikci: sup.length === 1 ? sup[0] : '',
           FaturaTarihi: g.assets[0].SatinAlmaTarihi || '',
           BelgeLink: g.links.join(', '),
-          OdemeDurumu: 'Odenmedi',
-          Notlar: 'Envanter belgelerinden otomatik aktarildi (fatura no/tutar eksik olabilir): ' + g.assets.map((a) => a.ID).join(', ')
+          OdemeDurumu: g.kind === 'proforma' ? 'TeklifFiyat' : 'Odenmedi',
+          Notlar: (g.kind === 'proforma' ? 'Proforma - fatura bekleniyor. ' : '') + 'Envanter belgelerinden otomatik aktarildi (fatura no/tutar eksik olabilir): ' + g.assets.map((a) => a.ID).join(', ')
         }, [], [], g.assets.map((a) => a.ID));
         done++;
       }
