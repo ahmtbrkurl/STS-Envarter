@@ -154,3 +154,8 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Basliklar "Not Link" gibi bosluklu da olabilir (tanir). Bos hucredeki eski kopru kayitlari yok sayilir.
 - Sonra: "📥 Envanter belgelerini aktar" ile FaturaLink'i olan cihazlar Faturalar'a gruplanarak baglanir.
 - Degisen (v5'e ek): local-server/{helpers,server}.js, apps-script/Code.gs, frontend/src/{api.js,i18n.jsx,pages/Faturalar.jsx}
+
+=== Malzeme Giris/Cikis Excel: fazladan fatura/proforma sutunlari duzeltildi ===
+- Cihazin kendi belge alanlari (FaturaID / FaturaLink / ProformaLink / IrsaliyeLink / NotLink) doluysa export sadece onlari kullanir.
+  Cihaza bagli ihtiyac satirinin faturasi/proformasi yalnizca cihazin hic belgesi yoksa yedek olarak eklenir.
+- Degisen (v6'ya ek): frontend/src/pages/MalzemeGirisCikis.jsx

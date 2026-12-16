@@ -37,7 +37,11 @@ function buildInvoiceRows(chosen, needs, faturalar) {
       if (urls.length === 0) add({ ...base, url: '' });
       urls.forEach((url) => add({ ...base, url }));
     }
-    (needsByAsset[a.ID] || []).forEach((n) => {
+    // Cihazin KENDI belge alanlari (FaturaID/FaturaLink/Proforma/Irsaliye/Not) doluysa tek dogru kaynak onlardir.
+    // Bagli ihtiyac satirlarinin fatura/proforma belgeleri yalnizca cihazin hic belgesi yoksa yedek olarak eklenir
+    // (yoksa ayni cihaz icin fazladan Fatura-N / Proforma-N sutunlari cikiyordu).
+    const hasOwnDocs = Boolean(a.FaturaID) || [a.FaturaLink, a.ProformaLink, a.IrsaliyeLink, a.NotLink].some((v) => splitLinks(v).length);
+    (hasOwnDocs ? [] : (needsByAsset[a.ID] || [])).forEach((n) => {
       const f = faturaById[String(n.FaturaID || '')];
       if (f) {
         const urls = splitLinks(f.BelgeLink);
