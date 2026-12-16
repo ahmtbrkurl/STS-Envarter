@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import Papa from 'papaparse';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from 'recharts';
+import { withInvoiceDocs } from '../faturaUtils.js';
 import { api } from '../api';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLang, translateStatus, translateCategory } from '../i18n.jsx';
@@ -218,7 +219,8 @@ export default function Raporlar() {
   async function handleManagementReport() {
     setMgmtReportLoading(true);
     try {
-      await exportManagementReport({ items, needs, employees, rates, t, lang, translateCategory, translateStatus });
+      const fat = await api.getFaturalar().catch(() => []);
+      await exportManagementReport({ items: withInvoiceDocs(items, fat), needs, employees, rates, t, lang, translateCategory, translateStatus });
     } catch (e) {
       alert(t('mgmt_report_title') + ': ' + e.message);
     } finally {

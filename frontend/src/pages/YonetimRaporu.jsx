@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { withInvoiceDocs } from '../faturaUtils.js';
 import { api, BASE_URL } from '../api';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLang } from '../i18n.jsx';
@@ -44,7 +45,7 @@ export default function YonetimRaporu() {
     try {
       if (!endpointFixed) localStorage.setItem(EP_KEY, ep);
       const [employees, inventory, needs, faturalar, rates] = await Promise.all([api.getEmployees(), api.getInventory(), api.getNeeds(), api.getFaturalar(), api.getCurrentRates().catch(() => null)]);
-      const data = buildReportData({ employees, inventory, needs, faturalar });
+      const data = buildReportData({ employees, inventory: withInvoiceDocs(inventory, faturalar), needs, faturalar });
       const built = await buildManagementHtml({ template, data, endpoint: ep, validDays: Number(days) || 30, encrypted, rates });
       // ONCE sunucuya kaydet (basarisizsa dosya indirilmez - kayitsiz/gecersiz rapor olusmasin).
       await api.yonetimRaporKaydet({ raporId: built.raporId, authHash: built.authHash, sonKullanma: built.expires, aciklama: note.trim(), pin: built.pin }, userName);

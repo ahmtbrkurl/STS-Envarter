@@ -58,6 +58,7 @@ export default function AssetDetail() {
   const [sarfCost, setSarfCost] = useState(null);
   const [faturalar, setFaturalar] = useState([]);
   const [linking, setLinking] = useState(false);
+  const [pickId, setPickId] = useState('');
   const { lang, t } = useLang();
 
   function load() {
@@ -141,6 +142,35 @@ export default function AssetDetail() {
     setUploadError('');
     try {
       await api.createFatura({ Tedarikci: asset.Tedarikci || '', FaturaTarihi: asset.SatinAlmaTarihi || '', BelgeLink: asset.FaturaLink || '', OdemeDurumu: 'Odenmedi', Notlar: 'Envanter belgelerinden olusturuldu: ' + asset.ID }, [], [], [asset.ID]);
+      load();
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setLinking(false);
+    }
+  }
+
+  // Cihaz kartindan MEVCUT bir faturaya bagla / degistir / ayir (Faturalar sayfasiyla ayni kayit).
+  async function linkToInvoice(faturaId) {
+    if (!faturaId) return;
+    setLinking(true);
+    setUploadError('');
+    try {
+      await api.linkFatura(faturaId, [], [], [asset.ID]);
+      setPickId('');
+      load();
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setLinking(false);
+    }
+  }
+  async function unlinkFromInvoice() {
+    if (!confirm(t('detail_unlink_confirm'))) return;
+    setLinking(true);
+    setUploadError('');
+    try {
+      await api.unlinkFatura([], [], [asset.ID]);
       load();
     } catch (err) {
       setUploadError(err.message);
@@ -261,6 +291,16 @@ export default function AssetDetail() {
                     ))}
                   </div>
                 )}
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+                  <select value={pickId} onChange={(e) => setPickId(e.target.value)} style={{ maxWidth: 320 }}>
+                    <option value="">{inv ? t('detail_change_invoice') : t('detail_pick_invoice')}</option>
+                    {faturalar.filter((x) => !inv || x.ID !== inv.ID).map((x) => (
+                      <option key={x.ID} value={x.ID}>{[x.ID, x.FaturaNo, x.Tedarikci, x.FaturaTarihi].filter(Boolean).join(' · ')}</option>
+                    ))}
+                  </select>
+                  <button type="button" className="btn btn-ghost btn-sm" disabled={!pickId || linking} onClick={() => linkToInvoice(pickId)}>{linking ? '...' : t('detail_link_btn')}</button>
+                  {inv && <button type="button" className="btn btn-ghost btn-sm" disabled={linking} onClick={unlinkFromInvoice}>{t('detail_unlink_btn')}</button>}
+                </div>
                 {!inv && asset.FaturaLink && (
                   <button type="button" className="btn btn-primary btn-sm" style={{ marginRight: 8 }} onClick={linkLegacyToInvoice} disabled={linking}>
                     {linking ? '...' : t('detail_move_to_invoices')}

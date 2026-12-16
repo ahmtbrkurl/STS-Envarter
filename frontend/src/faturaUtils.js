@@ -66,3 +66,18 @@ export function effectiveDocs(row, faturaMap) {
   const f = row.FaturaID ? faturaMap[row.FaturaID] : null;
   return mergeLinks([f?.BelgeLink, row.ProformaLink]);
 }
+
+// Cihaz listesini Faturalar'daki baglantiyla zenginlestirir (export/rapor icin):
+// FaturaLink = bagli faturanin belgeleri + cihazin kendi (eski) belgeleri, tekrarsiz.
+// FaturaNo = bagli fatura numarasi (yoksa fatura kayit ID'si). Orijinal dizi degismez.
+export function withInvoiceDocs(assets, faturalar) {
+  const map = buildFaturaMap(faturalar);
+  return (assets || []).map((a) => {
+    const f = a.FaturaID ? map[a.FaturaID] : null;
+    return {
+      ...a,
+      FaturaLink: mergeLinks([f && f.BelgeLink, a.FaturaLink]).join(', '),
+      FaturaNo: f ? faturaLabel(f) : ''
+    };
+  });
+}

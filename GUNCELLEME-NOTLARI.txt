@@ -128,3 +128,9 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Apps Script fatura islemleri kilitli; gecici hatada FTR-0001 uretilmez; updateAsset FaturaID'yi degistiremez (CSV ice aktarma guvenli).
 - Excel (Malzeme Giris/Cikis): ayni belge iki kez cikmaz.
 - Degisen: local-server/{helpers,sheets,server}.js, apps-script/Code.gs, frontend/src/{api.js,i18n.jsx,pages/Faturalar.jsx,pages/AssetDetail.jsx,pages/MalzemeGirisCikis.jsx}
+
+=== Cihaz kartindan fatura baglama + export'ta fatura linki ===
+- Cihaz karti (Envanter > cihaz): "Mevcut faturaya bagla / Baska faturaya tasi / Faturadan ayir" + belge yukleme (Faturalar ile ayni kayit).
+- Export'larda "Fatura Link" = bagli faturanin belgeleri + cihazin kendi eski belgeleri (tekrarsiz); "Fatura No" ayri sutun:
+  Envanter CSV, Yonetim Raporu (Excel + HTML), Malzeme Giris/Cikis Excel.
+- Degisen (v2'ye ek): frontend/src/faturaUtils.js, i18n.jsx, pages/{Envanter,Raporlar,YonetimRaporu,AssetDetail}.jsx

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Papa from 'papaparse';
+import { withInvoiceDocs } from '../faturaUtils.js';
 import { api } from '../api';
 import StatusBadge from '../components/StatusBadge.jsx';
 import AssetForm from './AssetForm.jsx';
@@ -17,6 +18,7 @@ export default function Envanter() {
   const [items, setItems] = useState([]);
   const [lists, setLists] = useState({});
   const [employees, setEmployees] = useState([]);
+  const [faturalar, setFaturalar] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -43,8 +45,9 @@ export default function Envanter() {
 
   function load() {
     setLoading(true);
-    Promise.all([api.getInventory(), api.getLists(), api.getEmployees()])
-      .then(([inv, l, emp]) => {
+    Promise.all([api.getInventory(), api.getLists(), api.getEmployees(), api.getFaturalar().catch(() => [])])
+      .then(([inv, l, emp, fat]) => {
+        setFaturalar(fat);
         setItems(inv);
         setLists(l);
         setEmployees(emp);
@@ -98,17 +101,19 @@ export default function Envanter() {
   }
 
   function exportCsv() {
-    const headerKeys = Object.keys(items[0] || {});
+    // CSV'de FaturaLink = faturadan baglananlar + cihazin kendi belgeleri; FaturaNo ayri sutun.
+    const exportItems = withInvoiceDocs(filtered, faturalar);
+    const headerKeys = Object.keys(exportItems[0] || {});
     const labelMap = {
       ID: t('col_id'), Kategori: t('col_category'), Marka: t('col_brand'), Model: t('col_model'),
       SeriNo: t('col_serial'), Renk: t('col_color'), Hostname: t('col_hostname'), MAC: t('col_mac'),
       IPAdresi: t('col_ip'), Durum: t('col_status'), Lokasyon: t('col_location'), AtananKisi: t('col_assigned'),
       Tedarikci: t('col_supplier'), Fiyat: t('col_price'), ParaBirimi: t('col_currency'), FiyatUSD: t('col_price_usd'),
-      GarantiBitisTarihi: t('col_warranty'), Notlar: t('col_notes')
+      GarantiBitisTarihi: t('col_warranty'), Notlar: t('col_notes'), FaturaNo: t('inv_fatura_no_col'), FaturaLink: t('col_invoice_link')
     };
     const headers = headerKeys.map((h) => labelMap[h] || h);
     const TEXT_SAFE_COLS = ['SeriNo', 'MAC', 'IPAdresi', 'Hostname', 'ID'];
-    const rows = filtered.map((row) => headerKeys.map((h) => {
+    const rows = exportItems.map((row) => headerKeys.map((h) => {
       if (h === 'Durum') return translateStatus(row[h], lang);
       if (h === 'Kategori') return translateCategory(row[h], lang);
       if (TEXT_SAFE_COLS.includes(h) && row[h]) return excelSafeText(row[h]);
@@ -137,8 +142,8 @@ export default function Envanter() {
   async function handleManagementReport() {
     setMgmtReportLoading(true);
     try {
-      const [needs, rates] = await Promise.all([api.getNeeds(), api.getCurrentRates()]);
-      await exportManagementReport({ items, needs, employees, rates, t, lang, translateCategory, translateStatus });
+      const [needs, rates, fat] = await Promise.all([api.getNeeds(), api.getCurrentRates(), api.getFaturalar().catch(() => [])]);
+      await exportManagementReport({ items: withInvoiceDocs(items, fat), needs, employees, rates, t, lang, translateCategory, translateStatus });
     } catch (e) {
       alert(t('mgmt_report_title') + ': ' + e.message);
     } finally {
