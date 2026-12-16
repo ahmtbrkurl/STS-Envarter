@@ -1,0 +1,2 @@
+cd 'C:\Users\abural\Desktop\STS-Envarter\local-server'
+node oauthSetup.js

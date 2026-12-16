@@ -7,6 +7,42 @@ import { timestampedFilename } from '../exportUtils.js';
 
 const EXPORT_COLUMNS = ['ID', 'Kategori', 'Marka', 'Model', 'SeriNo', 'Renk', 'AtananKisi'];
 
+const splitLinks = (v) => String(v || '').split(/[\s,;]+/).map((x) => x.trim()).filter((x) => /^https?:\/\//i.test(x));
+
+// Bir cihaza ait fatura/proforma belgeleri: (1) cihaz kaydindaki FaturaLink,
+// (2) cihaza bagli ihtiyac satirlarinin (BaglantiliVarlikID) faturasi (Faturalar sayfasi) ve proforma linkleri.
+function buildInvoiceRows(chosen, needs, faturalar) {
+  const faturaById = {};
+  faturalar.forEach((f) => { faturaById[String(f.ID)] = f; });
+  const needsByAsset = {};
+  needs.forEach((n) => {
+    const id = String(n.BaglantiliVarlikID || '').trim();
+    if (id) (needsByAsset[id] = needsByAsset[id] || []).push(n);
+  });
+  const rows = [];
+  chosen.forEach((a) => {
+    const seen = new Set();
+    const add = (r) => {
+      const key = r.url + '|' + r.no;
+      if (seen.has(key)) return;
+      seen.add(key);
+      rows.push({ asset: a, ...r });
+    };
+    splitLinks(a.FaturaLink).forEach((url) => add({ type: 'device', no: '', supplier: a.Tedarikci || '', date: a.SatinAlmaTarihi || '', amount: a.Fiyat || '', cur: a.ParaBirimi || '', pay: '', url }));
+    (needsByAsset[a.ID] || []).forEach((n) => {
+      const f = faturaById[String(n.FaturaID || '')];
+      if (f) {
+        const urls = splitLinks(f.BelgeLink);
+        const base = { type: 'invoice', no: f.FaturaNo || '', supplier: f.Tedarikci || n.Tedarikci || '', date: f.FaturaTarihi || '', amount: f.Tutar || '', cur: f.ParaBirimi || '', pay: f.OdemeDurumu || '' };
+        if (urls.length === 0) add({ ...base, url: '' });
+        urls.forEach((url) => add({ ...base, url }));
+      }
+      splitLinks(n.ProformaLink).forEach((url) => add({ type: 'proforma', no: '', supplier: n.Tedarikci || '', date: n.SiparisTarihi || '', amount: n.Fiyat || '', cur: n.ParaBirimi || '', pay: n.OdemeDurumu || '', url }));
+    });
+  });
+  return rows;
+}
+
 export default function MalzemeGirisCikis() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -43,7 +79,7 @@ export default function MalzemeGirisCikis() {
 
   const [exportError, setExportError] = useState('');
 
-  function exportExcel() {
+  async function exportExcel() {
     setExportError('');
     try {
       const chosen = items.filter((a) => selected.has(a.ID));
@@ -56,13 +92,51 @@ export default function MalzemeGirisCikis() {
         EXPORT_COLUMNS.forEach((c) => { row[exportLabels[c]] = a[c] || ''; });
         return row;
       });
+      // Ilgili fatura / proforma belgeleri (yuklenemezse export yine de calisir)
+      let invRows = [];
+      let invWarn = '';
+      try {
+        const [needs, faturalar] = await Promise.all([api.getNeeds(), api.getFaturalar()]);
+        invRows = buildInvoiceRows(chosen, needs, faturalar);
+      } catch (e) {
+        invWarn = ' (' + t('stock_inv_load_fail') + ')';
+      }
+      const byAsset = {};
+      invRows.forEach((r) => { (byAsset[r.asset.ID] = byAsset[r.asset.ID] || []).push(r); });
+      const invCols = [t('col_invoice') + ' No', t('col_invoice') + ' ' + t('col_date'), t('col_invoice_link')];
+      chosen.forEach((a, i) => {
+        const list = byAsset[a.ID] || [];
+        rows[i][invCols[0]] = [...new Set(list.map((r) => r.no).filter(Boolean))].join(', ');
+        rows[i][invCols[1]] = [...new Set(list.map((r) => r.date).filter(Boolean))].join(', ');
+        const withUrl = list.filter((r) => r.url);
+        rows[i][invCols[2]] = withUrl.length ? t('col_invoice_view') + (withUrl.length > 1 ? ' (+' + (withUrl.length - 1) + ' → ' + t('stock_inv_sheet') + ')' : '') : '';
+      });
       const ws = XLSX.utils.json_to_sheet(rows);
-      ws['!cols'] = EXPORT_COLUMNS.map(() => ({ wch: 20 }));
+      ws['!cols'] = [...EXPORT_COLUMNS, 'a', 'b', 'c'].map((_, i) => ({ wch: i >= EXPORT_COLUMNS.length ? 22 : 20 }));
+      const linkCol = EXPORT_COLUMNS.length + 2;
+      chosen.forEach((a, i) => {
+        const first = (byAsset[a.ID] || []).find((r) => r.url);
+        const cell = ws[XLSX.utils.encode_cell({ r: i + 1, c: linkCol })];
+        if (first && cell) cell.l = { Target: first.url, Tooltip: first.url };
+      });
       const wb = XLSX.utils.book_new();
       // Excel sayfa adlarinda : \ / ? * [ ] karakterleri yasaktir - "Malzeme Giris/Cikis"
       // gibi baslikta "/" oldugu icin export sessizce hata veriyordu, bu yuzden temizliyoruz.
       const safeSheetName = t('nav_stock').replace(/[\\/:*?"<>[\]]/g, '-').slice(0, 31) || 'Sayfa1';
       XLSX.utils.book_append_sheet(wb, ws, safeSheetName);
+      if (invRows.length > 0) {
+        const typeLabel = { device: t('stock_inv_type_device'), invoice: t('col_invoice'), proforma: 'Proforma' };
+        const heads = [t('col_id'), t('col_brand') + ' / ' + t('col_model'), t('col_serial'), t('col_assigned'), t('stock_inv_type'), t('col_invoice') + ' No', t('col_supplier'), t('col_date'), t('col_amount'), t('col_currency'), t('needs_col_payment_status'), t('col_invoice_link')];
+        const data = invRows.map((r) => [r.asset.ID, [r.asset.Marka, r.asset.Model].filter(Boolean).join(' '), r.asset.SeriNo || '', r.asset.AtananKisi || '', typeLabel[r.type], r.no, r.supplier, r.date, r.amount === '' ? '' : Number(r.amount) || r.amount, r.cur, r.pay, r.url ? t('col_invoice_view') : '']);
+        const ws2 = XLSX.utils.aoa_to_sheet([heads, ...data]);
+        ws2['!cols'] = heads.map((_, i) => ({ wch: i === 1 ? 28 : 18 }));
+        invRows.forEach((r, i) => {
+          const cell = ws2[XLSX.utils.encode_cell({ r: i + 1, c: heads.length - 1 })];
+          if (r.url && cell) cell.l = { Target: r.url, Tooltip: r.url };
+        });
+        XLSX.utils.book_append_sheet(wb, ws2, t('nav_invoices').replace(/[\\/:*?"<>[\]]/g, '-').slice(0, 31));
+      }
+      if (invWarn) setExportError(t('stock_inv_load_fail'));
       XLSX.writeFile(wb, timestampedFilename(t('nav_stock'), 'xlsx'));
     } catch (err) {
       setExportError('Export hatasi: ' + err.message);

@@ -415,6 +415,11 @@ const DICT = {
   col_performed_by: { tr: 'Islemi Yapan', ru: 'Выполнил', en: 'Performed By' },
 
   // Malzeme Giris/Cikis
+  col_amount: { tr: 'Tutar', ru: 'Сумма', en: 'Amount' },
+  stock_inv_load_fail: { tr: 'Fatura bilgileri yuklenemedi, Excel faturasiz olusturuldu', ru: 'Не удалось загрузить данные счетов, Excel создан без них', en: 'Invoice data could not be loaded; Excel created without invoices' },
+  stock_inv_sheet: { tr: 'Faturalar sayfasi', ru: 'лист «Счета»', en: 'Invoices sheet' },
+  stock_inv_type: { tr: 'Belge Turu', ru: 'Тип документа', en: 'Document Type' },
+  stock_inv_type_device: { tr: 'Cihaz kaydi (fatura linki)', ru: 'Карточка устройства (ссылка на счёт)', en: 'Device record (invoice link)' },
   stock_title: { tr: 'Malzeme Giris / Cikis', ru: 'Приход / Расход материалов', en: 'Stock In / Out' },
   stock_sub: { tr: 'Fiziksel olarak giren/cikan malzemeler icin liste secip Excel ciktisi alin', ru: 'Выберите список для физически поступающих/выбывающих материалов и экспортируйте в Excel', en: 'Select a list of physically incoming/outgoing items and export to Excel' },
   stock_selected: { tr: 'secili', ru: 'выбрано', en: 'selected' },
