@@ -159,3 +159,8 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Cihazin kendi belge alanlari (FaturaID / FaturaLink / ProformaLink / IrsaliyeLink / NotLink) doluysa export sadece onlari kullanir.
   Cihaza bagli ihtiyac satirinin faturasi/proformasi yalnizca cihazin hic belgesi yoksa yedek olarak eklenir.
 - Degisen (v6'ya ek): frontend/src/pages/MalzemeGirisCikis.jsx
+
+=== Faturalar tablosu: sutun basligina tiklayinca siralama ===
+- Fatura/Proforma No, Tedarikci, Fatura Tarihi, Tutar, Bagli Satir/Cihaz (adet), Odeme Durumu, Belgeler (adet) basliklari tiklanabilir.
+- Tiklama: kucukten buyuge (▲) -> buyukten kucuge (▼) -> varsayilan (tarih yeni->eski). Bos degerler hep sonda.
+- Degisen: frontend/src/pages/Faturalar.jsx

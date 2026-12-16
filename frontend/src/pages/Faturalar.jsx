@@ -78,6 +78,7 @@ export default function Faturalar() {
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('Hepsi');
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState(null); // null (varsayilan: tarih yeni->eski) | { key, dir: 'asc'|'desc' }
   const [modal, setModal] = useState(null); // null | { mode: 'new' } | { id: <fatura ID> }
   const [showAuto, setShowAuto] = useState(false);
   const [showPlan, setShowPlan] = useState(false);
@@ -215,11 +216,40 @@ export default function Faturalar() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return faturalar
+    const list = faturalar
       .filter((f) => (filter === 'Hepsi' || (f.OdemeDurumu || 'Odenmedi') === filter))
-      .filter((f) => !q || [f.FaturaNo, f.ID, f.Tedarikci, f.Notlar].some((v) => String(v || '').toLowerCase().includes(q)))
-      .sort((a, b) => String(b.FaturaTarihi || b.OlusturmaTarihi || '').localeCompare(String(a.FaturaTarihi || a.OlusturmaTarihi || '')));
-  }, [faturalar, filter, search]);
+      .filter((f) => !q || [f.FaturaNo, f.ID, f.Tedarikci, f.Notlar].some((v) => String(v || '').toLowerCase().includes(q)));
+    if (!sort) {
+      return list.sort((a, b) => String(b.FaturaTarihi || b.OlusturmaTarihi || '').localeCompare(String(a.FaturaTarihi || a.OlusturmaTarihi || '')));
+    }
+    const cnt = (f) => { const l = linkedByFatura[f.ID]; return l ? l.needs.length + l.sarf.length + l.assets.length : 0; };
+    const val = {
+      no: (f) => String(f.FaturaNo || f.ID || ''),
+      supplier: (f) => String(f.Tedarikci || ''),
+      date: (f) => String(f.FaturaTarihi || ''),
+      amount: (f) => (f.Tutar === '' || f.Tutar == null ? null : Number(f.Tutar)),
+      linked: cnt,
+      status: (f) => String(f.OdemeDurumu || 'Odenmedi'),
+      docs: (f) => splitLinks(f.BelgeLink).length,
+    }[sort.key];
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    return list.sort((a, b) => {
+      const x = val(a), y = val(b);
+      const ex = x === '' || x == null || Number.isNaN(x), ey = y === '' || y == null || Number.isNaN(y);
+      if (ex || ey) return ex && ey ? 0 : ex ? 1 : -1; // bos degerler hep sonda
+      const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'tr', { numeric: true, sensitivity: 'base' });
+      return c * dir;
+    });
+  }, [faturalar, filter, search, sort, linkedByFatura]);
+
+  function toggleSort(key) {
+    setSort((cur) => (!cur || cur.key !== key ? { key, dir: 'asc' } : cur.dir === 'asc' ? { key, dir: 'desc' } : null));
+  }
+  const sortTh = (key, label) => (
+    <th onClick={() => toggleSort(key)} style={{ cursor: 'pointer', userSelect: 'none' }} title="↕">
+      {label}{sort && sort.key === key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : <span style={{ opacity: 0.3 }}> ↕</span>}
+    </th>
+  );
 
   // Kaydettikten sonra listeyi tazele; "Kaydet ve belge yukle" ise fatura
   // artik KAYITLI (ID'si var) oldugundan, belge yukleyebilmek icin duzenleme
@@ -315,13 +345,13 @@ export default function Faturalar() {
           <table>
             <thead>
               <tr>
-                <th>{t('inv_no')}</th>
-                <th>{t('col_supplier')}</th>
-                <th>{t('inv_date')}</th>
-                <th>{t('inv_amount')}</th>
-                <th>{t('inv_col_linked')}</th>
-                <th>{t('needs_col_payment_status')}</th>
-                <th>{t('inv_docs')}</th>
+                {sortTh('no', t('inv_no'))}
+                {sortTh('supplier', t('col_supplier'))}
+                {sortTh('date', t('inv_date'))}
+                {sortTh('amount', t('inv_amount'))}
+                {sortTh('linked', t('inv_col_linked'))}
+                {sortTh('status', t('needs_col_payment_status'))}
+                {sortTh('docs', t('inv_docs'))}
                 <th className="no-print"></th>
               </tr>
             </thead>
