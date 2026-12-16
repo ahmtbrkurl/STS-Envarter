@@ -89,7 +89,7 @@ const ENVANTER_HEADERS = [
   'GarantiBitisTarihi', 'FaturaLink', 'Notlar', 'OlusturmaTarihi', 'SonGuncelleme'
 ];
 // Faturaya baglanan cihazlar icin Envanter'e FaturaID sutunu (yoksa patchRowsById otomatik ekler).
-const ENVANTER_FATURA_HEADERS = ENVANTER_HEADERS.concat(['FaturaID']);
+const ENVANTER_FATURA_HEADERS = ENVANTER_HEADERS.concat(['FaturaID', 'NotLink', 'IrsaliyeLink', 'ProformaLink']);
 const HAREKET_HEADERS = [
   'HareketID', 'VarlikID', 'Tarih', 'IslemTuru', 'OncekiKullanici',
   'YeniKullanici', 'OncekiDurum', 'YeniDurum', 'OncekiLokasyon',
@@ -998,6 +998,23 @@ async function unlinkFatura(needIds, sarfIds, assetIds) {
 
 // needIds/sarfIds verilirse: faturanin baglantili satir listesi TAM OLARAK
 // bu liste olur (listede olmayanlarin baglantisi kalkar, yeniler baglanir).
+// Cihaz belge sutunlarini (NotLink / IrsaliyeLink / ProformaLink / FaturaLink) ID'ye gore TOPLU gunceller.
+// rows: [{ ID, NotLink?, IrsaliyeLink?, ProformaLink?, FaturaLink? }] - verilen alanlar oldugu gibi yazilir
+// (bos string = hucreyi temizle). Bilinmeyen ID yok sayilir. FaturaID'ye dokunmaz.
+const ASSET_DOC_COLUMNS = ['NotLink', 'IrsaliyeLink', 'ProformaLink', 'FaturaLink'];
+async function importAssetDocs(rows) {
+  const patches = {};
+  (rows || []).forEach((r) => {
+    if (!r || !r.ID) return;
+    const p = {};
+    ASSET_DOC_COLUMNS.forEach((c) => { if (r[c] !== undefined && r[c] !== null) p[c] = String(r[c]); });
+    if (Object.keys(p).length) patches[String(r.ID)] = p;
+  });
+  const n = await patchRowsById(SHEET_NAMES.ENVANTER, ENVANTER_FATURA_HEADERS, patches);
+  await logAction(null, 'Belge Aktarimi', n + ' cihaz');
+  return { updated: n, message: n + ' cihazin belge alanlari guncellendi.' };
+}
+
 async function createFatura(data, needIds, sarfIds, assetIds) {
   const now = nowStr();
   const id = await withIdLock(async () => {
@@ -1680,7 +1697,7 @@ module.exports = {
   createAsset, updateAsset, getNeed,
   getSarfMalzemeleri, createSarfMalzeme, updateSarfMalzeme, sarfHareket, getAssetSarfCost,
   getSarfSiparisleri, createSarfSiparis, updateSarfSiparis, fulfillSarfSiparis,
-  FATURA_HEADERS, getFaturalar, createFatura, updateFatura, deleteFatura, linkFatura, unlinkFatura,
+  importAssetDocs, FATURA_HEADERS, getFaturalar, createFatura, updateFatura, deleteFatura, linkFatura, unlinkFatura,
   suggestFaturaGroups, createFaturalarFromGroups,
   addEmployeeTeslimFormLinks, syncTeslimFormLinks,
   fulfillNeed, fulfillNeedAsNewAsset, fulfillNeedAsSarfStock, nextTeslimFormNo,

@@ -5,7 +5,7 @@ import { api, BASE_URL } from '../api';
 import StatusBadge from '../components/StatusBadge.jsx';
 import AssetForm from './AssetForm.jsx';
 import { useLang, translateCategory } from '../i18n.jsx';
-import { splitLinks, mergeLinks, faturaLabel, odemeBadgeClass, odemeDurumuLabel } from '../faturaUtils.js';
+import { splitLinks, mergeLinks, faturaLabel, odemeBadgeClass, odemeDurumuLabel, withInvoiceDocs } from '../faturaUtils.js';
 
 // GitHub Pages'te yayinladiginizda gercek adresinizi buraya yazin,
 // veya .env icinde VITE_PUBLIC_BASE_URL olarak tanimlayin.
@@ -179,13 +179,19 @@ export default function AssetDetail() {
     }
   }
 
-  async function handleFileUpload(e) {
+  async function handleFileUpload(e, column = 'FaturaLink') {
     const file = e.target.files[0];
     if (!file) return;
     setUploading(true);
     setUploadError('');
     try {
       const base64 = await fileToBase64(file);
+      if (column !== 'FaturaLink') {
+        // Proforma / Irsaliye / Not: sadece cihazin ilgili belge sutununa eklenir (fatura kaydi acilmaz).
+        await api.uploadFile({ assetId: id, filename: file.name, mimeType: file.type, base64, linkColumn: column });
+        load();
+        return;
+      }
       const res = await api.uploadFile({ assetId: id, filename: file.name, mimeType: file.type, base64 });
       // Tek yonetim: belge Faturalar sayfasindaki fatura kaydina da islenir.
       // Cihaz zaten bir faturaya bagliysa belge o faturaya eklenir, degilse yeni fatura kaydi acilip cihaz baglanir.
@@ -313,6 +319,29 @@ export default function AssetDetail() {
             {uploading ? '...' : `+ ${t('detail_upload')}`}
             <input type="file" hidden onChange={handleFileUpload} disabled={uploading} />
           </label>
+          {[['ProformaLink', 'doc_proforma'], ['IrsaliyeLink', 'doc_irsaliye'], ['NotLink', 'doc_not']].map(([col, key]) => (
+            <div key={col} style={{ marginTop: 12 }}>
+              <div className="page-sub" style={{ marginBottom: 4 }}><strong>{t(key)}</strong></div>
+              {splitLinks(asset[col]).length
+                ? splitLinks(asset[col]).map((url, i) => <span key={i} style={{ marginRight: 10 }}><a href={url} target="_blank" rel="noreferrer">{i + 1} ↗</a></span>)
+                : <span className="page-sub" style={{ marginRight: 10 }}>—</span>}
+              <label className="btn btn-ghost btn-sm" style={{ display: 'inline-flex' }}>
+                {uploading ? '...' : `+ ${t('detail_upload')}`}
+                <input type="file" hidden onChange={(e) => handleFileUpload(e, col)} disabled={uploading} />
+              </label>
+            </div>
+          ))}
+          {(() => {
+            const enriched = withInvoiceDocs(allItems, faturalar);
+            const me = enriched.find((x) => x.ID === asset.ID);
+            if (!me || !me.OrtakFatura) return null;
+            const mates = enriched.filter((x) => x.OrtakFatura === me.OrtakFatura && x.ID !== me.ID);
+            return (
+              <div className="page-sub" style={{ marginTop: 12 }}>
+                {t('detail_common_invoice')}: <strong>{me.OrtakFatura}</strong>{mates.length ? ` · ${mates.length} ${t('detail_common_more')}: ${mates.slice(0, 12).map((x) => x.ID).join(', ')}${mates.length > 12 ? ' …' : ''}` : ''}
+              </div>
+            );
+          })()}
           {uploadError && <div className="error-text" style={{ marginTop: 8 }}>Yukleme hatasi: {uploadError}</div>}
 
           <div className="section-title">{t('detail_history')}</div>

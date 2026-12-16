@@ -1,14 +1,56 @@
 import { useEffect, useMemo, useState } from 'react';
+import ExcelJS from 'exceljs';
 import { api } from '../api';
 import Modal from '../components/Modal.jsx';
 import { MonthlyPlanExportModal } from './Ihtiyaclar.jsx';
 import { useLang, translateCategory } from '../i18n.jsx';
 import {
-  ODEME_DURUMU_OPTIONS, odemeDurumuLabel, odemeBadgeClass, fileToBase64, splitLinks, faturaLabel
+  ODEME_DURUMU_OPTIONS, odemeDurumuLabel, odemeBadgeClass, fileToBase64, splitLinks, faturaLabel, fileKey
 } from '../faturaUtils.js';
 
 const STATUS_FILTERS = ['Hepsi', ...ODEME_DURUMU_OPTIONS];
 const MAX_PICKER_ROWS = 150;
+
+// ---- Excel/CSV'den cihaz belge sutunlarini iceri aktarma (ID ile eslesir; kayma olmaz) ----
+const DOC_COLS = ['NotLink', 'IrsaliyeLink', 'ProformaLink', 'FaturaLink'];
+const HEAD_MAP = { id: 'ID', notlink: 'NotLink', irsaliyelink: 'IrsaliyeLink', proformalink: 'ProformaLink', faturalink: 'FaturaLink' };
+const normHead = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+function cellText(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'string') return v.trim();
+  if (typeof v === 'object') {
+    if (v.richText) return v.richText.map((x) => x.text).join('').trim();
+    if (v.text !== undefined || v.hyperlink !== undefined) {
+      const t = v.text && typeof v.text === 'object' && v.text.richText ? v.text.richText.map((x) => x.text).join('') : v.text;
+      return t ? String(v.hyperlink || t).trim() : ''; // bos hucredeki artik kopru kaydi yok sayilir
+    }
+    if (v.result !== undefined) return String(v.result || '').trim();
+  }
+  return String(v).trim();
+}
+const linkList = (s) => String(s || '').split(/[,\s;]+/).map((x) => x.trim()).filter((x) => /^https?:\/\//i.test(x));
+async function parseDocFile(file) {
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  let best = null;
+  wb.worksheets.forEach((ws) => {
+    const head = {};
+    ws.getRow(1).eachCell((c, n) => { const k = HEAD_MAP[normHead(cellText(c.value))]; if (k) head[k] = n; });
+    const score = head.ID ? DOC_COLS.filter((c) => head[c]).length : 0;
+    if (score > 0 && (!best || score > best.score)) best = { ws, head, score };
+  });
+  if (!best) throw new Error('ID ve NotLink / IrsaliyeLink / ProformaLink / FaturaLink basliklari bulunamadi.');
+  const rows = [];
+  best.ws.eachRow((row, n) => {
+    if (n === 1) return;
+    const id = cellText(row.getCell(best.head.ID).value);
+    if (!/^IT-/i.test(id)) return;
+    const r = { ID: id };
+    DOC_COLS.forEach((c) => { if (best.head[c]) r[c] = linkList(cellText(row.getCell(best.head[c]).value)).join(', '); });
+    rows.push(r);
+  });
+  return { rows, sheet: best.ws.name, cols: DOC_COLS.filter((c) => best.head[c]) };
+}
 
 function needText(n, lang) {
   const what = n.MalzemeAdi || n.Aciklama;
@@ -69,17 +111,74 @@ export default function Faturalar() {
       const key = links.slice().sort().join('|');
       (groups[key] = groups[key] || { links, assets: [] }).assets.push(a);
     });
-    return Object.values(groups);
-  }, [assets]);
+    // Belgesi ZATEN bir fatura kaydinda olan gruplar o faturaya baglanir (mukerrer fatura acilmaz).
+    const fileId = (u) => { const m = String(u).match(/\/d\/([^/?#]+)/) || String(u).match(/[?&]id=([^&]+)/); return m ? m[1] : u; };
+    return Object.values(groups).map((g) => {
+      const mine = new Set(g.links.map(fileId));
+      let best = null; let bestN = 0;
+      faturalar.forEach((f) => {
+        const n = splitLinks(f.BelgeLink).filter((u) => mine.has(fileId(u))).length;
+        if (n > bestN) { best = f; bestN = n; }
+      });
+      return { ...g, existing: best };
+    });
+  }, [assets, faturalar]);
   const [migrating, setMigrating] = useState(false);
+
+  // ---- Belge dosyasindan (xlsx) iceri aktarma: onizleme -> onay -> uygula ----
+  const [docImport, setDocImport] = useState(null); // { rows, sheet, cols, changes[], unknown[], clearing }
+  const [docBusy, setDocBusy] = useState(false);
+  async function onDocFile(e) {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    try {
+      const parsed = await parseDocFile(file);
+      const live = {};
+      assets.forEach((a) => { live[a.ID] = a; });
+      const keySet = (s) => new Set(splitLinks(s).map(fileKey));
+      const same = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+      const changes = []; const unknown = []; let clearing = 0;
+      parsed.rows.forEach((r) => {
+        const a = live[r.ID];
+        if (!a) { unknown.push(r.ID); return; }
+        const diff = parsed.cols.filter((c) => !same(keySet(a[c]), keySet(r[c])));
+        if (!diff.length) return;
+        diff.forEach((c) => { if ([...keySet(a[c])].some((x) => !keySet(r[c]).has(x))) clearing++; });
+        changes.push({ id: r.ID, cols: diff, row: r });
+      });
+      setDocImport({ ...parsed, changes, unknown, clearing });
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  async function applyDocImport() {
+    setDocBusy(true);
+    try {
+      await api.importAssetDocs(docImport.changes.map((c) => c.row));
+      alert(t('doc_import_done').replace('{n}', docImport.changes.length));
+      setDocImport(null);
+      load();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDocBusy(false);
+    }
+  }
   async function migrateLegacy() {
     const n = legacyGroups.reduce((s, g) => s + g.assets.length, 0);
-    if (!confirm(t('inv_migrate_confirm').replace('{n}', n).replace('{m}', legacyGroups.length))) return;
+    if (!confirm(t('inv_migrate_confirm').replace('{n}', n).replace('{m}', legacyGroups.filter((g) => !g.existing).length) + '\n' + t('inv_migrate_existing').replace('{k}', legacyGroups.filter((g) => g.existing).length))) return;
     setMigrating(true);
     setError('');
     let done = 0;
     try {
       for (const g of legacyGroups) {
+        if (g.existing) {
+          await api.linkFatura(g.existing.ID, [], [], g.assets.map((a) => a.ID));
+          done++;
+          continue;
+        }
         const sup = [...new Set(g.assets.map((a) => a.Tedarikci).filter(Boolean))];
         await api.createFatura({
           Tedarikci: sup.length === 1 ? sup[0] : '',
@@ -140,6 +239,10 @@ export default function Faturalar() {
           <div className="page-sub">{t('inv_sub')}</div>
         </div>
         <div className="no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <label className="btn btn-ghost" style={{ display: 'inline-flex', cursor: 'pointer' }}>
+            📤 {t('doc_import_btn')}
+            <input type="file" accept=".xlsx" hidden onChange={onDocFile} />
+          </label>
           {legacyGroups.length > 0 && (
             <button className="btn btn-ghost" onClick={migrateLegacy} disabled={migrating}>{migrating ? '...' : `📥 ${t('inv_migrate_btn')} (${legacyGroups.reduce((s, g) => s + g.assets.length, 0)})`}</button>
           )}
@@ -148,6 +251,37 @@ export default function Faturalar() {
           <button className="btn btn-primary" onClick={() => openModal({ mode: 'new' })} disabled={opening}>+ {t('inv_new')}</button>
         </div>
       </div>
+
+      {docImport && (
+        <Modal
+          title={t('doc_import_btn')}
+          onClose={() => setDocImport(null)}
+          actions={
+            <>
+              <button className="btn btn-ghost" type="button" onClick={() => setDocImport(null)}>{t('btn_cancel')}</button>
+              <button className="btn btn-primary" type="button" onClick={applyDocImport} disabled={docBusy || docImport.changes.length === 0}>{docBusy ? '...' : `${t('doc_import_apply')} (${docImport.changes.length})`}</button>
+            </>
+          }
+        >
+          <div className="page-sub" style={{ marginBottom: 8 }}>
+            {t('doc_import_sheet')}: <strong>{docImport.sheet}</strong> · {docImport.rows.length} {t('doc_import_rows')} · {docImport.cols.join(', ')}
+          </div>
+          <div style={{ marginBottom: 8 }}>
+            <strong>{docImport.changes.length}</strong> {t('doc_import_changed')}
+            {docImport.clearing > 0 && <span style={{ color: 'var(--amber, #b7791f)' }}> · ⚠ {docImport.clearing} {t('doc_import_clearing')}</span>}
+            {docImport.unknown.length > 0 && <div className="page-sub">{t('doc_import_unknown')}: {docImport.unknown.slice(0, 10).join(', ')}{docImport.unknown.length > 10 ? ' …' : ''}</div>}
+          </div>
+          <div style={{ border: '1px solid var(--border)', borderRadius: 8, maxHeight: 280, overflowY: 'auto', fontSize: 12.5 }}>
+            {docImport.changes.map((c) => (
+              <div key={c.id} style={{ padding: '6px 10px', borderBottom: '1px solid var(--border)' }}>
+                <strong>{c.id}</strong> · {c.cols.join(', ')}
+              </div>
+            ))}
+            {docImport.changes.length === 0 && <div className="empty-state">{t('doc_import_nochange')}</div>}
+          </div>
+          <div className="page-sub" style={{ marginTop: 8 }}>{t('doc_import_warn')}</div>
+        </Modal>
+      )}
 
       {error && <div className="card card-pad error-text" style={{ marginBottom: 14 }}>{error}</div>}
 

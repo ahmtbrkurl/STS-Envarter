@@ -47,7 +47,7 @@ const ENVANTER_HEADERS = [
 ];
 
 // Faturaya baglanan cihazlar icin Envanter'e FaturaID sutunu (yoksa patchRowsById_ otomatik ekler).
-const ENVANTER_FATURA_HEADERS = ENVANTER_HEADERS.concat(['FaturaID']);
+const ENVANTER_FATURA_HEADERS = ENVANTER_HEADERS.concat(['FaturaID', 'NotLink', 'IrsaliyeLink', 'ProformaLink']);
 
 const CALISAN_HEADERS = ['AdSoyad', 'Telefon', 'Email', 'Departman', 'AktifMi', 'PersonelID', 'SicilNo', 'Unvan', 'BabaAdi', 'UserName', 'EmailAdresName', 'IseBaslamaTarihi', 'PlanlananBaslangicTarihi', 'EmailDomain', 'ITMuaf', 'EmailBasvuruAdi', 'Cinsiyet', 'Uyruk', 'MuafKategoriler', 'HRKayipSayaci', 'TalepSifresi', 'IstenAyrilmaTarihi', 'Firma', 'EmailKapatildi', 'ErisimDosya', 'Erisim1C', 'MuafErisimler', 'TelefonMAC', 'TeslimFormLink'];
 
@@ -558,6 +558,8 @@ function doPost(e) {
         return jsonOut_(withScriptLock_(function() { return deleteFatura_(body.id); }));
       case 'linkFatura':
         return jsonOut_(withScriptLock_(function() { return linkFatura_(body.id, body.data.needIds, body.data.sarfIds, body.data.assetIds); }));
+      case 'importAssetDocs':
+        return jsonOut_(withScriptLock_(function() { return importAssetDocs_(body.data.rows); }));
       case 'unlinkFatura':
         return jsonOut_(withScriptLock_(function() { return unlinkFatura_(body.data.needIds, body.data.sarfIds, body.data.assetIds); }));
       case 'createFaturalarFromGroups':
@@ -2651,6 +2653,22 @@ function linkFatura_(faturaId, needIds, sarfIds, assetIds) {
   }
   logAction_(null, 'Faturaya Baglandi', faturaId + ' <- ' + needRows.length + ' ihtiyac, ' + sarfRows.length + ' sarf siparisi, ' + assetRows.length + ' cihaz');
   return { message: (needRows.length + sarfRows.length + assetRows.length) + ' satir/cihaz faturaya baglandi.' };
+}
+
+// Cihaz belge sutunlarini (NotLink / IrsaliyeLink / ProformaLink / FaturaLink) ID'ye gore TOPLU gunceller.
+// rows: [{ ID, NotLink?, ... }] - verilen alanlar oldugu gibi yazilir (bos string = temizle). FaturaID'ye dokunmaz.
+function importAssetDocs_(rows) {
+  const cols = ['NotLink', 'IrsaliyeLink', 'ProformaLink', 'FaturaLink'];
+  const patches = {};
+  (rows || []).forEach(function(r) {
+    if (!r || !r.ID) return;
+    const p = {};
+    cols.forEach(function(c) { if (r[c] !== undefined && r[c] !== null) p[c] = String(r[c]); });
+    if (Object.keys(p).length) patches[String(r.ID)] = p;
+  });
+  const n = patchRowsById_(SHEETS.ENVANTER, ENVANTER_FATURA_HEADERS, patches);
+  logAction_(null, 'Belge Aktarimi', n + ' cihaz');
+  return { updated: n, message: n + ' cihazin belge alanlari guncellendi.' };
 }
 
 function unlinkFatura_(needIds, sarfIds, assetIds) {

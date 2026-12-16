@@ -134,3 +134,23 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Export'larda "Fatura Link" = bagli faturanin belgeleri + cihazin kendi eski belgeleri (tekrarsiz); "Fatura No" ayri sutun:
   Envanter CSV, Yonetim Raporu (Excel + HTML), Malzeme Giris/Cikis Excel.
 - Degisen (v2'ye ek): frontend/src/faturaUtils.js, i18n.jsx, pages/{Envanter,Raporlar,YonetimRaporu,AssetDetail}.jsx
+
+=== Aktarim: mevcut faturaya bagla ===
+- "Envanter belgelerini aktar": belgesi zaten bir fatura kaydinda (FTR-xxxx) olan cihaz gruplari o faturaya baglanir; yeni (mukerrer) kayit acilmaz.
+
+=== Belge turleri: Fatura / Proforma / Irsaliye / Not + Ortak Fatura + "Faturasiz" filtresi ===
+- Envanter sayfasinda 3 yeni belge sutunu (ilk yuklemede otomatik eklenir): NotLink, IrsaliyeLink, ProformaLink. FaturaLink = sadece fatura.
+- Cihaz karti: Fatura / Proforma / Irsaliye / Not ayri bolumler + ayri yukleme dugmeleri; "Ortak fatura: Fatura - N (M cihaz daha)".
+- Envanter listesi: "Fatura durumu" filtresi (Faturali / Faturasiz / Sadece proformali / Hic belgesi olmayan).
+- Envanter CSV: Fatura No, Ortak Fatura, Proforma, Irsaliye, Not sutunlari. Malzeme Giris/Cikis Excel: Irsaliye-N ve Not-N sutunlari.
+- Excel'deki "Ortak Fatura" formulune artik gerek yok (uygulama hesaplar); sheet'te formul kalabilir, uygulamayi etkilemez.
+- Sheet'te basliklar BOSLUKSUZ olmali: NotLink, IrsaliyeLink, ProformaLink (Excel'de "Not Link" -> "NotLink" vb.). Sayfa adi "Envanter" olmali.
+- Degisen (v4'e ek): frontend/src/{faturaUtils.js,i18n.jsx,pages/Envanter.jsx,pages/AssetDetail.jsx,pages/MalzemeGirisCikis.jsx}
+
+=== Belge dosyasindan ice aktarma (xlsx -> cihaz belge sutunlari) ===
+- Faturalar sayfasi > "📤 Belge dosyasindan ice aktar": Excel'deki ID + NotLink/IrsaliyeLink/ProformaLink/FaturaLink sutunlarini
+  cihazlara ID ile yazar (kayma olmaz). Once onizleme (kac cihaz degisecek, kac belge degisip kalkacak) -> Uygula.
+- Sadece belge sutunlarina yazar; diger sutunlara ve FaturaID baglarina dokunmaz. Envanter'e eksik sutunlar otomatik eklenir.
+- Basliklar "Not Link" gibi bosluklu da olabilir (tanir). Bos hucredeki eski kopru kayitlari yok sayilir.
+- Sonra: "📥 Envanter belgelerini aktar" ile FaturaLink'i olan cihazlar Faturalar'a gruplanarak baglanir.
+- Degisen (v5'e ek): local-server/{helpers,server}.js, apps-script/Code.gs, frontend/src/{api.js,i18n.jsx,pages/Faturalar.jsx}

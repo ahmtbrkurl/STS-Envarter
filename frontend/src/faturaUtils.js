@@ -67,17 +67,49 @@ export function effectiveDocs(row, faturaMap) {
   return mergeLinks([f?.BelgeLink, row.ProformaLink]);
 }
 
+// Drive link -> dosya kimligi (ayni belge farkli URL bicimlerinde olsa da ayni sayilsin).
+export function fileKey(u) {
+  const m = String(u).match(/\/d\/([^/?#]+)/) || String(u).match(/[?&]id=([^&]+)/);
+  return m ? m[1] : String(u).trim();
+}
+
+// "Ortak Fatura" anahtari: ayni fatura kaydina (FaturaID) veya ayni fatura belgesine (FaturaLink) sahip
+// cihazlar ayni gruptur. Fatura yoksa proforma belgesi gruplar. Hicbiri yoksa '' (grup yok).
+function groupKey(a) {
+  if (a.FaturaID) return 'id:' + a.FaturaID;
+  const inv = splitLinks(a.FaturaLink)[0];
+  if (inv) return 'f:' + fileKey(inv);
+  const pro = splitLinks(a.ProformaLink)[0];
+  if (pro) return 'p:' + fileKey(pro);
+  return '';
+}
+
+// Cihaz listesinin fatura durumu: 'faturali' | 'proforma' (faturasiz ama proformasi var) | 'belgesiz' (hic belge yok)
+// | 'diger' (sadece irsaliye/not var). 'faturasiz' filtresi = proforma + belgesiz + diger.
+export function invoiceState(a) {
+  if (a.FaturaID || splitLinks(a.FaturaLink).length) return 'faturali';
+  if (splitLinks(a.ProformaLink).length) return 'proforma';
+  if (splitLinks(a.IrsaliyeLink).length || splitLinks(a.NotLink).length) return 'diger';
+  return 'belgesiz';
+}
+
 // Cihaz listesini Faturalar'daki baglantiyla zenginlestirir (export/rapor icin):
 // FaturaLink = bagli faturanin belgeleri + cihazin kendi (eski) belgeleri, tekrarsiz.
-// FaturaNo = bagli fatura numarasi (yoksa fatura kayit ID'si). Orijinal dizi degismez.
+// FaturaNo = bagli fatura numarasi (yoksa fatura kayit ID'si).
+// OrtakFatura = "Fatura - N" (ayni faturayi paylasan cihazlar ayni N'i alir; ilk gorunme sirasina gore).
+// Orijinal dizi degismez.
 export function withInvoiceDocs(assets, faturalar) {
   const map = buildFaturaMap(faturalar);
+  const order = [];
   return (assets || []).map((a) => {
     const f = a.FaturaID ? map[a.FaturaID] : null;
+    const key = groupKey(a);
+    if (key && order.indexOf(key) === -1) order.push(key);
     return {
       ...a,
       FaturaLink: mergeLinks([f && f.BelgeLink, a.FaturaLink]).join(', '),
-      FaturaNo: f ? faturaLabel(f) : ''
+      FaturaNo: f ? faturaLabel(f) : '',
+      OrtakFatura: key ? 'Fatura - ' + (order.indexOf(key) + 1) : ''
     };
   });
 }

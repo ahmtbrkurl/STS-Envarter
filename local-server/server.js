@@ -253,6 +253,8 @@ app.post('/', async (req, res) => {
         return jsonOut(res, await helpers.deleteFatura(id));
       case 'linkFatura':
         return jsonOut(res, await helpers.linkFatura(id, data.needIds, data.sarfIds, data.assetIds));
+      case 'importAssetDocs':
+        return jsonOut(res, await helpers.importAssetDocs(data.rows));
       case 'unlinkFatura':
         return jsonOut(res, await helpers.unlinkFatura(data.needIds, data.sarfIds, data.assetIds));
       case 'createFaturalarFromGroups':

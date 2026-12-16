@@ -169,6 +169,7 @@ export const api = {
   updateFatura: (id, fatura, needIds, sarfIds, assetIds) => postRaw({ action: 'updateFatura', id, data: { fatura, needIds, sarfIds, assetIds } }),
   deleteFatura: (id) => postRaw({ action: 'deleteFatura', id, data: {} }),
   linkFatura: (id, needIds, sarfIds, assetIds) => postRaw({ action: 'linkFatura', id, data: { needIds, sarfIds, assetIds } }),
+  importAssetDocs: (rows) => postRaw({ action: 'importAssetDocs', data: { rows } }),
   unlinkFatura: (needIds, sarfIds, assetIds) => postRaw({ action: 'unlinkFatura', data: { needIds, sarfIds, assetIds } }),
   createFaturalarFromGroups: (groups) => postRaw({ action: 'createFaturalarFromGroups', data: { groups } }),
   getLogs: () => get('logs'),

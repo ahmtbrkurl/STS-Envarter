@@ -47,6 +47,10 @@ function buildInvoiceRows(chosen, needs, faturalar) {
       }
       splitLinks(n.ProformaLink).forEach((url) => add({ type: 'proforma', no: '', supplier: n.Tedarikci || '', date: n.SiparisTarihi || '', amount: n.Fiyat || '', cur: n.ParaBirimi || '', pay: n.OdemeDurumu || '', url }));
     });
+    // Cihaz kartindaki Proforma / Irsaliye / Not belgeleri (ayri belge turleri)
+    splitLinks(a.ProformaLink).forEach((url) => add({ type: 'proforma', no: '', supplier: a.Tedarikci || '', date: a.SatinAlmaTarihi || '', amount: '', cur: '', pay: '', url }));
+    splitLinks(a.IrsaliyeLink).forEach((url) => add({ type: 'irsaliye', no: '', supplier: a.Tedarikci || '', date: '', amount: '', cur: '', pay: '', url }));
+    splitLinks(a.NotLink).forEach((url) => add({ type: 'not', no: '', supplier: '', date: '', amount: '', cur: '', pay: '', url }));
     // Eski cihaz belgeleri (FaturaLink) EN SON: ayni URL fatura kaydinda varsa tekrar eklenmez.
     splitLinks(a.FaturaLink).forEach((url) => add({ type: 'device', no: '', supplier: a.Tedarikci || '', date: a.SatinAlmaTarihi || '', amount: a.Fiyat || '', cur: a.ParaBirimi || '', pay: '', url }));
   });
@@ -107,18 +111,25 @@ export default function MalzemeGirisCikis() {
         invWarn = t('stock_inv_load_fail');
       }
       // Cihaz basina belgeler: Fatura (fatura + cihaz kaydi linki) ve Proforma ayri sutun gruplari.
-      const docsOf = (a, proforma) => invRows.filter((r) => r.asset.ID === a.ID && r.url && (r.type === 'proforma') === proforma);
-      const invDocs = chosen.map((a) => docsOf(a, false));
-      const proDocs = chosen.map((a) => docsOf(a, true));
+      const isInv = (r) => r.type === 'device' || r.type === 'invoice';
+      const docsOf = (a, kind) => invRows.filter((r) => r.asset.ID === a.ID && r.url && (kind === 'inv' ? isInv(r) : r.type === kind));
+      const invDocs = chosen.map((a) => docsOf(a, 'inv'));
+      const proDocs = chosen.map((a) => docsOf(a, 'proforma'));
+      const irsDocs = chosen.map((a) => docsOf(a, 'irsaliye'));
+      const notDocs = chosen.map((a) => docsOf(a, 'not'));
       const maxInv = Math.max(0, ...invDocs.map((d) => d.length));
       const maxPro = Math.max(0, ...proDocs.map((d) => d.length));
-      const noOf = (a) => [...new Set(invRows.filter((r) => r.asset.ID === a.ID && r.type !== 'proforma' && r.no).map((r) => r.no))].join(', ');
-      const dateOf = (a) => [...new Set(invRows.filter((r) => r.asset.ID === a.ID && r.type !== 'proforma' && r.date).map((r) => r.date))].join(', ');
+      const maxIrs = Math.max(0, ...irsDocs.map((d) => d.length));
+      const maxNot = Math.max(0, ...notDocs.map((d) => d.length));
+      const noOf = (a) => [...new Set(invRows.filter((r) => r.asset.ID === a.ID && isInv(r) && r.no).map((r) => r.no))].join(', ');
+      const dateOf = (a) => [...new Set(invRows.filter((r) => r.asset.ID === a.ID && isInv(r) && r.date).map((r) => r.date))].join(', ');
       const heads = [
         ...EXPORT_COLUMNS.map((c) => exportLabels[c]),
         t('col_invoice') + ' No', t('col_invoice') + ' ' + t('col_date'),
         ...Array.from({ length: maxInv }, (_, i) => t('col_invoice') + '-' + (i + 1)),
-        ...Array.from({ length: maxPro }, (_, i) => 'Proforma-' + (i + 1))
+        ...Array.from({ length: maxPro }, (_, i) => 'Proforma-' + (i + 1)),
+        ...Array.from({ length: maxIrs }, (_, i) => t('doc_irsaliye') + '-' + (i + 1)),
+        ...Array.from({ length: maxNot }, (_, i) => t('doc_not') + '-' + (i + 1))
       ];
       const dataRows = [];
       const links = []; // { r (0-tabanli veri satiri), c (0-tabanli sutun), url }
@@ -137,6 +148,8 @@ export default function MalzemeGirisCikis() {
         };
         put(invDocs[ri], maxInv);
         put(proDocs[ri], maxPro);
+        put(irsDocs[ri], maxIrs);
+        put(notDocs[ri], maxNot);
         dataRows.push(row);
       });
 

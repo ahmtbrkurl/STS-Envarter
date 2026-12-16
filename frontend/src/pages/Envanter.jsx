@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Papa from 'papaparse';
-import { withInvoiceDocs } from '../faturaUtils.js';
+import { withInvoiceDocs, invoiceState } from '../faturaUtils.js';
 import { api } from '../api';
 import StatusBadge from '../components/StatusBadge.jsx';
 import AssetForm from './AssetForm.jsx';
@@ -23,6 +23,7 @@ export default function Envanter() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [invoiceFilter, setInvoiceFilter] = useState(''); // '' | faturali | faturasiz | proforma | belgesiz
   const [locationFilter, setLocationFilter] = useState('');
   const [kategoriFilter, setKategoriFilter] = useState('');
   const [markaFilter, setMarkaFilter] = useState('');
@@ -61,6 +62,13 @@ export default function Envanter() {
   const filtered = useMemo(() => {
     return items.filter((a) => {
       if (statusFilter && a.Durum !== statusFilter) return false;
+      if (invoiceFilter) {
+        const st = invoiceState(a);
+        if (invoiceFilter === 'faturali' && st !== 'faturali') return false;
+        if (invoiceFilter === 'faturasiz' && st === 'faturali') return false;
+        if (invoiceFilter === 'proforma' && st !== 'proforma') return false;
+        if (invoiceFilter === 'belgesiz' && st !== 'belgesiz') return false;
+      }
       if (locationFilter && a.Lokasyon !== locationFilter) return false;
       if (kategoriFilter && a.Kategori !== kategoriFilter) return false;
       if (markaFilter && a.Marka !== markaFilter) return false;
@@ -76,9 +84,9 @@ export default function Envanter() {
       }
       return true;
     });
-  }, [items, search, statusFilter, locationFilter, kategoriFilter, markaFilter, atananFilter, ownershipFilter, dateFrom, dateTo]);
+  }, [items, search, statusFilter, invoiceFilter, locationFilter, kategoriFilter, markaFilter, atananFilter, ownershipFilter, dateFrom, dateTo]);
 
-  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [search, statusFilter, locationFilter, kategoriFilter, markaFilter, atananFilter, ownershipFilter, dateFrom, dateTo]);
+  useEffect(() => { setVisibleCount(PAGE_SIZE); }, [search, statusFilter, invoiceFilter, locationFilter, kategoriFilter, markaFilter, atananFilter, ownershipFilter, dateFrom, dateTo]);
 
   const visible = filtered.slice(0, visibleCount);
 
@@ -102,14 +110,15 @@ export default function Envanter() {
 
   function exportCsv() {
     // CSV'de FaturaLink = faturadan baglananlar + cihazin kendi belgeleri; FaturaNo ayri sutun.
-    const exportItems = withInvoiceDocs(filtered, faturalar);
+    const idSet = new Set(filtered.map((a) => a.ID));
+    const exportItems = withInvoiceDocs(items, faturalar).filter((a) => idSet.has(a.ID));
     const headerKeys = Object.keys(exportItems[0] || {});
     const labelMap = {
       ID: t('col_id'), Kategori: t('col_category'), Marka: t('col_brand'), Model: t('col_model'),
       SeriNo: t('col_serial'), Renk: t('col_color'), Hostname: t('col_hostname'), MAC: t('col_mac'),
       IPAdresi: t('col_ip'), Durum: t('col_status'), Lokasyon: t('col_location'), AtananKisi: t('col_assigned'),
       Tedarikci: t('col_supplier'), Fiyat: t('col_price'), ParaBirimi: t('col_currency'), FiyatUSD: t('col_price_usd'),
-      GarantiBitisTarihi: t('col_warranty'), Notlar: t('col_notes'), FaturaNo: t('inv_fatura_no_col'), FaturaLink: t('col_invoice_link')
+      GarantiBitisTarihi: t('col_warranty'), Notlar: t('col_notes'), FaturaNo: t('inv_fatura_no_col'), FaturaLink: t('col_invoice_link'), OrtakFatura: t('col_common_invoice'), ProformaLink: t('doc_proforma'), IrsaliyeLink: t('doc_irsaliye'), NotLink: t('doc_not')
     };
     const headers = headerKeys.map((h) => labelMap[h] || h);
     const TEXT_SAFE_COLS = ['SeriNo', 'MAC', 'IPAdresi', 'Hostname', 'ID'];
@@ -270,6 +279,16 @@ export default function Envanter() {
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
               <option value="">{t('all')}</option>
               {(lists.Durum || []).map((d) => <option key={d} value={d}>{translateStatus(d, lang)}</option>)}
+            </select>
+          </div>
+          <div className="field">
+            <label>{t('inv_filter_label')}</label>
+            <select value={invoiceFilter} onChange={(e) => setInvoiceFilter(e.target.value)}>
+              <option value="">{t('all')}</option>
+              <option value="faturali">{t('inv_f_with')}</option>
+              <option value="faturasiz">{t('inv_f_without')}</option>
+              <option value="proforma">{t('inv_f_proforma')}</option>
+              <option value="belgesiz">{t('inv_f_nodocs')}</option>
             </select>
           </div>
           <div className="field">
