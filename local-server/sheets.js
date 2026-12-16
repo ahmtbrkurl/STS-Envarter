@@ -114,6 +114,18 @@ async function updateRow(sheetName, rowIndex1Based, rowValues) {
   invalidateCache(sheetName);
 }
 
+// Tek istekte birden cok HUCREYI gunceller (values:batchUpdate). cells: [{row (1-index), col (0-index), value}].
+// Satirin tamamini degil sadece verilen hucreleri yazar -> hem kota (tek istek) hem de
+// "son yazan oncekini ezer" riski azalir.
+async function batchUpdateCells(sheetName, cells) {
+  if (!cells.length) return;
+  const client = await getAuthedFetch();
+  const data = cells.map((c) => ({ range: `${sheetName}!${columnLetter(c.col + 1)}${c.row}`, values: [[c.value]] }));
+  const url = `${SHEETS_API_BASE}/${SPREADSHEET_ID}/values:batchUpdate`;
+  await client.request({ url, method: 'POST', data: { valueInputOption: 'USER_ENTERED', data } });
+  invalidateCache(sheetName);
+}
+
 // Sheet (tab) hic yoksa olusturur, VARSA ama bos ise (hic satiri yoksa)
 // baslik satirini yazar - Code.gs'deki ensureSheet_ ile ayni amaca hizmet
 // eder (orn. yeni eklenen "SarfSiparisleri" sekmesi, kullanicinin Google
@@ -234,4 +246,4 @@ async function deleteRow(sheetName, rowIndex1Based) {
   invalidateCache(sheetName);
 }
 
-module.exports = { getSheetValues, getFirstSheetName, sheetToObjects, getHeaders, appendRow, updateRow, findRowIndex, columnLetter, invalidateCache, deleteRow, ensureHeaderColumns, ensureSheetExists, SPREADSHEET_ID };
+module.exports = { batchUpdateCells, getSheetValues, getFirstSheetName, sheetToObjects, getHeaders, appendRow, updateRow, findRowIndex, columnLetter, invalidateCache, deleteRow, ensureHeaderColumns, ensureSheetExists, SPREADSHEET_ID };

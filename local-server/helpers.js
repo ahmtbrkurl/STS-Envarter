@@ -88,6 +88,8 @@ const ENVANTER_HEADERS = [
   'SatinAlmaTarihi', 'TeslimAlmaTarihi', 'Fiyat', 'ParaBirimi',
   'GarantiBitisTarihi', 'FaturaLink', 'Notlar', 'OlusturmaTarihi', 'SonGuncelleme'
 ];
+// Faturaya baglanan cihazlar icin Envanter'e FaturaID sutunu (yoksa patchRowsById otomatik ekler).
+const ENVANTER_FATURA_HEADERS = ENVANTER_HEADERS.concat(['FaturaID']);
 const HAREKET_HEADERS = [
   'HareketID', 'VarlikID', 'Tarih', 'IslemTuru', 'OncekiKullanici',
   'YeniKullanici', 'OncekiDurum', 'YeniDurum', 'OncekiLokasyon',
@@ -499,6 +501,10 @@ async function createAsset(data, user) {
 }
 
 async function updateAsset(id, data, user) {
+  // FaturaID'yi YALNIZCA fatura baglama islemleri (linkFatura/unlinkFatura) degistirir;
+  // CSV ice aktarma / form payload'i ile gelen FaturaID yok sayilir.
+  data = Object.assign({}, data);
+  delete data.FaturaID;
   const rowIdx = await sheets.findRowIndex(SHEET_NAMES.ENVANTER, 'ID', id);
   if (rowIdx === -1) throw new Error('Varlik bulunamadi: ' + id);
   const allRows = await sheets.getSheetValues(SHEET_NAMES.ENVANTER);
@@ -869,14 +875,21 @@ async function patchRowsById(sheetName, fallbackHeaders, patchesById) {
   const rows = await sheets.getSheetValues(sheetName);
   const idCol = headerRow.indexOf('ID');
   let count = 0;
+  const cells = [];
   for (let i = 1; i < rows.length; i++) {
     const patch = patchesById[String(rows[i][idCol] === undefined ? '' : rows[i][idCol])];
     if (!patch) continue;
-    const newRow = headerRow.map((h, c) => (patch[h] !== undefined ? patch[h] : (rows[i][c] !== undefined ? rows[i][c] : '')));
-    await sheets.updateRow(sheetName, i + 1, newRow);
+    // Sadece YAMALANAN hucreler yazilir (tek batch istegi): kota + "ezme" riski azalir.
+    headerRow.forEach((h, c) => { if (patch[h] !== undefined) cells.push({ row: i + 1, col: c, value: patch[h] }); });
     count++;
   }
+  await sheets.batchUpdateCells(sheetName, cells);
   return count;
+}
+
+function isMissingSheetError(err) {
+  const msg = String((err && err.message) || err || '') + ' ' + String((err && err.response && err.response.data && JSON.stringify(err.response.data)) || '');
+  return /unable to parse range|not found|does not exist|bulunamad/i.test(msg);
 }
 
 async function nextFaturaId() {
@@ -884,7 +897,10 @@ async function nextFaturaId() {
   try {
     rows = await sheets.getSheetValues(SHEET_NAMES.FATURALAR);
   } catch (err) {
-    return 'FTR-0001';
+    // SADECE "sekme henuz yok" durumunda 1'den basla; gecici hatada (kota/ag) ID uretme -
+    // yoksa FTR-0001 tekrar uretilip mevcut kayitla cakisir.
+    if (isMissingSheetError(err)) return 'FTR-0001';
+    throw err;
   }
   let maxNum = 0;
   for (let i = 1; i < rows.length; i++) {
@@ -898,14 +914,16 @@ async function getFaturalar() {
   try {
     return await sheets.sheetToObjects(SHEET_NAMES.FATURALAR);
   } catch (err) {
-    return []; // sekme henuz yok - ilk createFatura'da otomatik olusur
+    if (isMissingSheetError(err)) return []; // sekme henuz yok - ilk createFatura'da otomatik olusur
+    throw err; // gecici hata: bos liste gibi gostermeyelim
   }
 }
 
 async function getFaturaLinkedRows(faturaId) {
   const needs = (await sheets.sheetToObjects(SHEET_NAMES.IHTIYACLAR)).filter((n) => n.FaturaID === faturaId);
   const sarf = (await getSarfSiparisleri()).filter((s) => s.FaturaID === faturaId);
-  return { needs, sarf };
+  const assets = (await sheets.sheetToObjects(SHEET_NAMES.ENVANTER)).filter((a) => a.FaturaID === faturaId);
+  return { needs, sarf, assets };
 }
 
 // Faturanin guncel OdemeDurumu/OdemeTarihi degerini, ondan farkli olan tum
@@ -927,14 +945,16 @@ async function propagateFaturaPayment(fatura) {
 // Verilen ihtiyac/sarf siparis satirlarini faturaya BAGLAR: satirlara FaturaID
 // ve faturanin odeme durumu yazilir; satirlarin mevcut belgeleri faturanin
 // BelgeLink'ine eklenir (satirlardan silinmez).
-async function linkFatura(faturaId, needIds, sarfIds) {
+async function linkFatura(faturaId, needIds, sarfIds, assetIds) {
   needIds = needIds || [];
   sarfIds = sarfIds || [];
+  assetIds = assetIds || [];
   sheets.invalidateCache(SHEET_NAMES.FATURALAR);
   const fatura = (await getFaturalar()).find((f) => f.ID === faturaId);
   if (!fatura) throw new Error('Fatura bulunamadi: ' + faturaId);
   const needRows = needIds.length ? (await sheets.sheetToObjects(SHEET_NAMES.IHTIYACLAR)).filter((n) => needIds.indexOf(n.ID) !== -1) : [];
   const sarfRows = sarfIds.length ? (await getSarfSiparisleri()).filter((s) => sarfIds.indexOf(s.ID) !== -1) : [];
+  const assetRows = assetIds.length ? (await sheets.sheetToObjects(SHEET_NAMES.ENVANTER)).filter((a) => assetIds.indexOf(a.ID) !== -1) : [];
   const want = { FaturaID: faturaId, OdemeDurumu: fatura.OdemeDurumu || 'Odenmedi', OdemeTarihi: fatura.OdemeTarihi || '' };
   const needPatch = {};
   needRows.forEach((n) => { needPatch[n.ID] = { ...want }; });
@@ -942,33 +962,43 @@ async function linkFatura(faturaId, needIds, sarfIds) {
   sarfRows.forEach((s) => { sarfPatch[s.ID] = { ...want }; });
   await patchRowsById(SHEET_NAMES.IHTIYACLAR, IHTIYAC_HEADERS, needPatch);
   if (sarfRows.length) await patchRowsById(SHEET_NAMES.SARF_SIPARISLERI, SARF_SIPARIS_HEADERS, sarfPatch);
+  // Cihazlarda odeme alani yok: yalnizca FaturaID yazilir (cihazin kendi FaturaLink belgeleri korunur).
+  const assetPatch = {};
+  assetRows.forEach((a) => { assetPatch[a.ID] = { FaturaID: faturaId }; });
+  if (assetRows.length) await patchRowsById(SHEET_NAMES.ENVANTER, ENVANTER_FATURA_HEADERS, assetPatch);
 
-  const docs = mergeLinks([fatura.BelgeLink].concat(needRows.map((n) => n.ProformaLink), sarfRows.map((s) => s.ProformaLink)));
+  const docs = mergeLinks([fatura.BelgeLink].concat(needRows.map((n) => n.ProformaLink), sarfRows.map((s) => s.ProformaLink), assetRows.map((a) => a.FaturaLink)));
   if (docs !== String(fatura.BelgeLink || '')) {
     await patchRowsById(SHEET_NAMES.FATURALAR, FATURA_HEADERS, { [faturaId]: { BelgeLink: docs, SonGuncelleme: nowStr() } });
   }
-  await logAction(null, 'Faturaya Baglandi', faturaId + ' <- ' + needRows.length + ' ihtiyac, ' + sarfRows.length + ' sarf siparisi');
-  return { message: (needRows.length + sarfRows.length) + ' satir faturaya baglandi.' };
+  await logAction(null, 'Faturaya Baglandi', faturaId + ' <- ' + needRows.length + ' ihtiyac, ' + sarfRows.length + ' sarf siparisi, ' + assetRows.length + ' cihaz');
+  return { message: (needRows.length + sarfRows.length + assetRows.length) + ' satir/cihaz faturaya baglandi.' };
 }
 
 // Satirlarin fatura baglantisini kaldirir. Odeme durumu oldugu gibi kalir
 // (sonradan satirdan elle degistirilebilir), satirin kendi belgeleri zaten
 // yerinde durur.
-async function unlinkFatura(needIds, sarfIds) {
+async function unlinkFatura(needIds, sarfIds, assetIds) {
   needIds = needIds || [];
   sarfIds = sarfIds || [];
+  assetIds = assetIds || [];
   const needPatch = {};
   needIds.forEach((id) => { needPatch[id] = { FaturaID: '' }; });
   const sarfPatch = {};
   sarfIds.forEach((id) => { sarfPatch[id] = { FaturaID: '' }; });
   await patchRowsById(SHEET_NAMES.IHTIYACLAR, IHTIYAC_HEADERS, needPatch);
   if (sarfIds.length) await patchRowsById(SHEET_NAMES.SARF_SIPARISLERI, SARF_SIPARIS_HEADERS, sarfPatch);
+  if (assetIds.length) {
+    const assetPatch = {};
+    assetIds.forEach((id) => { assetPatch[id] = { FaturaID: '' }; });
+    await patchRowsById(SHEET_NAMES.ENVANTER, ENVANTER_FATURA_HEADERS, assetPatch);
+  }
   return { message: 'Fatura baglantisi kaldirildi.' };
 }
 
 // needIds/sarfIds verilirse: faturanin baglantili satir listesi TAM OLARAK
 // bu liste olur (listede olmayanlarin baglantisi kalkar, yeniler baglanir).
-async function createFatura(data, needIds, sarfIds) {
+async function createFatura(data, needIds, sarfIds, assetIds) {
   const now = nowStr();
   const id = await withIdLock(async () => {
     const newId = await nextFaturaId();
@@ -985,11 +1015,11 @@ async function createFatura(data, needIds, sarfIds) {
   });
   if (data.Tedarikci) await addListItem('Tedarikci', data.Tedarikci);
   await logAction(null, 'Fatura Olusturuldu', id + ' - ' + (data.FaturaNo || ''));
-  if ((needIds && needIds.length) || (sarfIds && sarfIds.length)) await linkFatura(id, needIds, sarfIds);
+  if ((needIds && needIds.length) || (sarfIds && sarfIds.length) || (assetIds && assetIds.length)) await linkFatura(id, needIds, sarfIds, assetIds);
   return { id, message: 'Fatura olusturuldu.' };
 }
 
-async function updateFatura(id, data, needIds, sarfIds) {
+async function updateFatura(id, data, needIds, sarfIds, assetIds) {
   const existing = (await getFaturalar()).find((f) => f.ID === id);
   if (!existing) throw new Error('Fatura bulunamadi: ' + id);
   const patch = { SonGuncelleme: nowStr() };
@@ -999,16 +1029,19 @@ async function updateFatura(id, data, needIds, sarfIds) {
   await patchRowsById(SHEET_NAMES.FATURALAR, FATURA_HEADERS, { [id]: patch });
   if (data.Tedarikci) await addListItem('Tedarikci', data.Tedarikci);
 
-  if (needIds !== undefined || sarfIds !== undefined) {
+  if (needIds !== undefined || sarfIds !== undefined || assetIds !== undefined) {
     const linked = await getFaturaLinkedRows(id);
     const keepNeed = needIds || linked.needs.map((n) => n.ID);
     const keepSarf = sarfIds || linked.sarf.map((s) => s.ID);
+    const keepAsset = assetIds || linked.assets.map((a) => a.ID);
     const dropNeed = linked.needs.map((n) => n.ID).filter((x) => keepNeed.indexOf(x) === -1);
     const dropSarf = linked.sarf.map((s) => s.ID).filter((x) => keepSarf.indexOf(x) === -1);
-    if (dropNeed.length || dropSarf.length) await unlinkFatura(dropNeed, dropSarf);
+    const dropAsset = linked.assets.map((a) => a.ID).filter((x) => keepAsset.indexOf(x) === -1);
+    if (dropNeed.length || dropSarf.length || dropAsset.length) await unlinkFatura(dropNeed, dropSarf, dropAsset);
     const addNeed = keepNeed.filter((x) => !linked.needs.some((n) => n.ID === x));
     const addSarf = keepSarf.filter((x) => !linked.sarf.some((s) => s.ID === x));
-    if (addNeed.length || addSarf.length) await linkFatura(id, addNeed, addSarf);
+    const addAsset = keepAsset.filter((x) => !linked.assets.some((a) => a.ID === x));
+    if (addNeed.length || addSarf.length || addAsset.length) await linkFatura(id, addNeed, addSarf, addAsset);
   }
   // Faturanin (guncel) odeme bilgisini tum baglantili satirlara yay.
   const fresh = (await getFaturalar()).find((f) => f.ID === id);
@@ -1021,7 +1054,7 @@ async function deleteFatura(id) {
   const rowIdx = await sheets.findRowIndex(SHEET_NAMES.FATURALAR, 'ID', id);
   if (rowIdx === -1) throw new Error('Fatura bulunamadi: ' + id);
   const linked = await getFaturaLinkedRows(id);
-  await unlinkFatura(linked.needs.map((n) => n.ID), linked.sarf.map((s) => s.ID));
+  await unlinkFatura(linked.needs.map((n) => n.ID), linked.sarf.map((s) => s.ID), linked.assets.map((a) => a.ID));
   const freshIdx = await sheets.findRowIndex(SHEET_NAMES.FATURALAR, 'ID', id);
   await sheets.deleteRow(SHEET_NAMES.FATURALAR, freshIdx);
   await logAction(null, 'Fatura Silindi', id);

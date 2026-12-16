@@ -109,3 +109,22 @@ Temizlik: Faturalar sayfasinda/sheet'te hatali denemelerden kalan bos faturalari
 - Kaynak: cihaz kaydindaki FaturaLink + cihaza bagli ihtiyac satirlarinin (BaglantiliVarlikID) faturasi ve ProformaLink.
 - Altta kategoriye gore adet tablosu ve "Toplam kalem sayisi" toplam satiri.
 - Belgelerin kendisi (PDF) Excel'e gomulmez; Drive linkleri tiklanabilir olarak eklenir.
+
+=== Faturaya CIHAZ (Envanter) baglama ===
+- Faturalar sayfasi > fatura penceresi: satirlarin yaninda Envanter cihazlari da secilip faturaya baglanir
+  (Hepsi / Satirlar / Cihazlar (Envanter) filtresi). Tabloda "Bagli Satir / Cihaz" sutununda gorunur.
+- Envanter sayfasina otomatik "FaturaID" sutunu eklenir (ilk baglamada).
+- Malzeme Giris/Cikis Excel: cihaza dogrudan bagli fatura da Fatura-N sutunlarina eklenir.
+- Degisen dosyalar: local-server/helpers.js, local-server/server.js, apps-script/Code.gs,
+  frontend/src/api.js, frontend/src/i18n.jsx, frontend/src/pages/Faturalar.jsx, frontend/src/pages/MalzemeGirisCikis.jsx
+
+=== Faturalar tek yerde: guvenlik duzeltmeleri + envanter belgelerinin aktarimi ===
+- Cihaz kartinda "Bagli fatura" blogu; cihazdan belge yuklenince Faturalar'da fatura kaydi acilir / bagli faturaya eklenir.
+- Faturalar sayfasi: "Envanter belgelerini aktar (N)" dugmesi -> eski FaturaLink belgeleri fatura kaydina doner, cihaz baglanir.
+  (Ayni belge setini paylasan cihazlar tek fatura kaydinda toplanir. Fatura no / tutar sonradan elle tamamlanir.)
+- Baska faturaya bagli kayit/cihaz secilirse "TASINACAK" uyarisi; "Baska faturaya bagli olanlari gizle" (varsayilan acik); "Daha fazla goster".
+- Fatura penceresi acilmadan once canli veri cekilir (bayat listeyle baglanti dusmesin).
+- Toplu yazma tek istekte (Sheets kota hatasi yok); sadece degisen hucreler yazilir.
+- Apps Script fatura islemleri kilitli; gecici hatada FTR-0001 uretilmez; updateAsset FaturaID'yi degistiremez (CSV ice aktarma guvenli).
+- Excel (Malzeme Giris/Cikis): ayni belge iki kez cikmaz.
+- Degisen: local-server/{helpers,sheets,server}.js, apps-script/Code.gs, frontend/src/{api.js,i18n.jsx,pages/Faturalar.jsx,pages/AssetDetail.jsx,pages/MalzemeGirisCikis.jsx}

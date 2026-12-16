@@ -23,12 +23,20 @@ function buildInvoiceRows(chosen, needs, faturalar) {
   chosen.forEach((a) => {
     const seen = new Set();
     const add = (r) => {
-      const key = r.url + '|' + r.no;
+      // Ayni belge (URL) tek kez: fatura kaydi bilgisi (no/tutar) olan satir once eklendigi icin o kalir.
+      const key = r.url || (r.type + '|' + r.no);
       if (seen.has(key)) return;
       seen.add(key);
       rows.push({ asset: a, ...r });
     };
-    splitLinks(a.FaturaLink).forEach((url) => add({ type: 'device', no: '', supplier: a.Tedarikci || '', date: a.SatinAlmaTarihi || '', amount: a.Fiyat || '', cur: a.ParaBirimi || '', pay: '', url }));
+    // Faturalar sayfasindan dogrudan cihaza baglanmis fatura (Envanter.FaturaID)
+    const direct = faturaById[String(a.FaturaID || '')];
+    if (direct) {
+      const urls = splitLinks(direct.BelgeLink);
+      const base = { type: 'invoice', no: direct.FaturaNo || '', supplier: direct.Tedarikci || a.Tedarikci || '', date: direct.FaturaTarihi || '', amount: direct.Tutar || '', cur: direct.ParaBirimi || '', pay: direct.OdemeDurumu || '' };
+      if (urls.length === 0) add({ ...base, url: '' });
+      urls.forEach((url) => add({ ...base, url }));
+    }
     (needsByAsset[a.ID] || []).forEach((n) => {
       const f = faturaById[String(n.FaturaID || '')];
       if (f) {
@@ -39,6 +47,8 @@ function buildInvoiceRows(chosen, needs, faturalar) {
       }
       splitLinks(n.ProformaLink).forEach((url) => add({ type: 'proforma', no: '', supplier: n.Tedarikci || '', date: n.SiparisTarihi || '', amount: n.Fiyat || '', cur: n.ParaBirimi || '', pay: n.OdemeDurumu || '', url }));
     });
+    // Eski cihaz belgeleri (FaturaLink) EN SON: ayni URL fatura kaydinda varsa tekrar eklenmez.
+    splitLinks(a.FaturaLink).forEach((url) => add({ type: 'device', no: '', supplier: a.Tedarikci || '', date: a.SatinAlmaTarihi || '', amount: a.Fiyat || '', cur: a.ParaBirimi || '', pay: '', url }));
   });
   return rows;
 }

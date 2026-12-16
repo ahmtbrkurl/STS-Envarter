@@ -46,6 +46,9 @@ const ENVANTER_HEADERS = [
   'LokasyonDetay'
 ];
 
+// Faturaya baglanan cihazlar icin Envanter'e FaturaID sutunu (yoksa patchRowsById_ otomatik ekler).
+const ENVANTER_FATURA_HEADERS = ENVANTER_HEADERS.concat(['FaturaID']);
+
 const CALISAN_HEADERS = ['AdSoyad', 'Telefon', 'Email', 'Departman', 'AktifMi', 'PersonelID', 'SicilNo', 'Unvan', 'BabaAdi', 'UserName', 'EmailAdresName', 'IseBaslamaTarihi', 'PlanlananBaslangicTarihi', 'EmailDomain', 'ITMuaf', 'EmailBasvuruAdi', 'Cinsiyet', 'Uyruk', 'MuafKategoriler', 'HRKayipSayaci', 'TalepSifresi', 'IstenAyrilmaTarihi', 'Firma', 'EmailKapatildi', 'ErisimDosya', 'Erisim1C', 'MuafErisimler', 'TelefonMAC', 'TeslimFormLink'];
 
 const HAREKET_HEADERS = [
@@ -445,6 +448,13 @@ function doGet(e) {
   }
 }
 
+// Yazma islemlerini ScriptLock ile seri hale getirir (ayni anda iki fatura islemi cakismasin).
+function withScriptLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
@@ -541,15 +551,15 @@ function doPost(e) {
       case 'fulfillSarfSiparis':
         return jsonOut_(fulfillSarfSiparis_(body.id, body.user));
       case 'createFatura':
-        return jsonOut_(createFatura_(body.data.fatura, body.data.needIds, body.data.sarfIds));
+        return jsonOut_(withScriptLock_(function() { return createFatura_(body.data.fatura, body.data.needIds, body.data.sarfIds, body.data.assetIds); }));
       case 'updateFatura':
-        return jsonOut_(updateFatura_(body.id, body.data.fatura, body.data.needIds, body.data.sarfIds));
+        return jsonOut_(withScriptLock_(function() { return updateFatura_(body.id, body.data.fatura, body.data.needIds, body.data.sarfIds, body.data.assetIds); }));
       case 'deleteFatura':
-        return jsonOut_(deleteFatura_(body.id));
+        return jsonOut_(withScriptLock_(function() { return deleteFatura_(body.id); }));
       case 'linkFatura':
-        return jsonOut_(linkFatura_(body.id, body.data.needIds, body.data.sarfIds));
+        return jsonOut_(withScriptLock_(function() { return linkFatura_(body.id, body.data.needIds, body.data.sarfIds, body.data.assetIds); }));
       case 'unlinkFatura':
-        return jsonOut_(unlinkFatura_(body.data.needIds, body.data.sarfIds));
+        return jsonOut_(withScriptLock_(function() { return unlinkFatura_(body.data.needIds, body.data.sarfIds, body.data.assetIds); }));
       case 'createFaturalarFromGroups':
         return jsonOut_(createFaturalarFromGroups_(body.data.groups));
       default:
@@ -667,6 +677,9 @@ const PROTECTED_FROM_BLANKING = ENVANTER_HEADERS.filter(function(h) {
 });
 
 function updateAsset_(id, data, user) {
+  // FaturaID'yi YALNIZCA linkFatura_/unlinkFatura_ degistirir; disaridan gelen deger yok sayilir.
+  data = Object.assign({}, data);
+  delete data.FaturaID;
   const sheet = ensureSheet_(ss_(), SHEETS.ENVANTER, ENVANTER_HEADERS);
   const rowIdx = findRowIndexById_(SHEETS.ENVANTER, 'ID', id);
   if (rowIdx === -1) throw new Error('Varlik bulunamadi: ' + id);
@@ -2554,12 +2567,17 @@ function patchRowsById_(sheetName, fallbackHeaders, patchesById) {
   const values = sheet.getRange(2, 1, lastRow - 1, headerRow.length).getValues();
   const idCol = headerRow.indexOf('ID');
   let count = 0;
+  const touched = {};
   values.forEach(function(row, i) {
     const patch = patchesById[String(row[idCol])];
     if (!patch) return;
-    headerRow.forEach(function(h, c) { if (patch[h] !== undefined) row[c] = patch[h]; });
-    sheet.getRange(i + 2, 1, 1, headerRow.length).setValues([row]);
+    headerRow.forEach(function(h, c) { if (patch[h] !== undefined) { row[c] = patch[h]; touched[c] = true; } });
     count++;
+  });
+  // Sadece dokunulan SUTUNLAR yazilir (sutun basina tek setValues): hizli ve diger sutunlari ezmez.
+  Object.keys(touched).forEach(function(c) {
+    c = parseInt(c, 10);
+    sheet.getRange(2, c + 1, values.length, 1).setValues(values.map(function(r) { return [r[c]]; }));
   });
   return count;
 }
@@ -2584,7 +2602,8 @@ function getFaturalar_() {
 function getFaturaLinkedRows_(faturaId) {
   return {
     needs: sheetToObjects_(SHEETS.IHTIYACLAR).filter(function(n) { return n.FaturaID === faturaId; }),
-    sarf: getSarfSiparisleri_().filter(function(s) { return s.FaturaID === faturaId; })
+    sarf: getSarfSiparisleri_().filter(function(s) { return s.FaturaID === faturaId; }),
+    assets: sheetToObjects_(SHEETS.ENVANTER).filter(function(a) { return a.FaturaID === faturaId; })
   };
 }
 
@@ -2603,13 +2622,15 @@ function propagateFaturaPayment_(fatura) {
   if (linked.sarf.length) patchRowsById_(SHEETS.SARF_SIPARISLERI, SARF_SIPARIS_HEADERS, patchOf(linked.sarf));
 }
 
-function linkFatura_(faturaId, needIds, sarfIds) {
+function linkFatura_(faturaId, needIds, sarfIds, assetIds) {
   needIds = needIds || [];
   sarfIds = sarfIds || [];
+  assetIds = assetIds || [];
   const fatura = getFaturalar_().filter(function(f) { return f.ID === faturaId; })[0];
   if (!fatura) throw new Error('Fatura bulunamadi: ' + faturaId);
   const needRows = needIds.length ? sheetToObjects_(SHEETS.IHTIYACLAR).filter(function(n) { return needIds.indexOf(n.ID) !== -1; }) : [];
   const sarfRows = sarfIds.length ? getSarfSiparisleri_().filter(function(s) { return sarfIds.indexOf(s.ID) !== -1; }) : [];
+  const assetRows = assetIds.length ? sheetToObjects_(SHEETS.ENVANTER).filter(function(a) { return assetIds.indexOf(a.ID) !== -1; }) : [];
   const want = { FaturaID: faturaId, OdemeDurumu: fatura.OdemeDurumu || 'Odenmedi', OdemeTarihi: fatura.OdemeTarihi || '' };
   const needPatch = {};
   needRows.forEach(function(n) { needPatch[n.ID] = Object.assign({}, want); });
@@ -2617,30 +2638,40 @@ function linkFatura_(faturaId, needIds, sarfIds) {
   sarfRows.forEach(function(s) { sarfPatch[s.ID] = Object.assign({}, want); });
   patchRowsById_(SHEETS.IHTIYACLAR, IHTIYAC_HEADERS, needPatch);
   if (sarfRows.length) patchRowsById_(SHEETS.SARF_SIPARISLERI, SARF_SIPARIS_HEADERS, sarfPatch);
+  // Cihazlarda odeme alani yok: yalnizca FaturaID yazilir (cihazin kendi FaturaLink belgeleri korunur).
+  const assetPatch = {};
+  assetRows.forEach(function(a) { assetPatch[a.ID] = { FaturaID: faturaId }; });
+  if (assetRows.length) patchRowsById_(SHEETS.ENVANTER, ENVANTER_FATURA_HEADERS, assetPatch);
 
-  const docs = mergeLinks_([fatura.BelgeLink].concat(needRows.map(function(n) { return n.ProformaLink; }), sarfRows.map(function(s) { return s.ProformaLink; })));
+  const docs = mergeLinks_([fatura.BelgeLink].concat(needRows.map(function(n) { return n.ProformaLink; }), sarfRows.map(function(s) { return s.ProformaLink; }), assetRows.map(function(a) { return a.FaturaLink; })));
   if (docs !== String(fatura.BelgeLink || '')) {
     const patch = {};
     patch[faturaId] = { BelgeLink: docs, SonGuncelleme: nowStr_() };
     patchRowsById_(SHEETS.FATURALAR, FATURA_HEADERS, patch);
   }
-  logAction_(null, 'Faturaya Baglandi', faturaId + ' <- ' + needRows.length + ' ihtiyac, ' + sarfRows.length + ' sarf siparisi');
-  return { message: (needRows.length + sarfRows.length) + ' satir faturaya baglandi.' };
+  logAction_(null, 'Faturaya Baglandi', faturaId + ' <- ' + needRows.length + ' ihtiyac, ' + sarfRows.length + ' sarf siparisi, ' + assetRows.length + ' cihaz');
+  return { message: (needRows.length + sarfRows.length + assetRows.length) + ' satir/cihaz faturaya baglandi.' };
 }
 
-function unlinkFatura_(needIds, sarfIds) {
+function unlinkFatura_(needIds, sarfIds, assetIds) {
   needIds = needIds || [];
   sarfIds = sarfIds || [];
+  assetIds = assetIds || [];
   const needPatch = {};
   needIds.forEach(function(id) { needPatch[id] = { FaturaID: '' }; });
   const sarfPatch = {};
   sarfIds.forEach(function(id) { sarfPatch[id] = { FaturaID: '' }; });
   patchRowsById_(SHEETS.IHTIYACLAR, IHTIYAC_HEADERS, needPatch);
   if (sarfIds.length) patchRowsById_(SHEETS.SARF_SIPARISLERI, SARF_SIPARIS_HEADERS, sarfPatch);
+  if (assetIds.length) {
+    const assetPatch = {};
+    assetIds.forEach(function(id) { assetPatch[id] = { FaturaID: '' }; });
+    patchRowsById_(SHEETS.ENVANTER, ENVANTER_FATURA_HEADERS, assetPatch);
+  }
   return { message: 'Fatura baglantisi kaldirildi.' };
 }
 
-function createFatura_(data, needIds, sarfIds) {
+function createFatura_(data, needIds, sarfIds, assetIds) {
   const sheet = ensureSheet_(ss_(), SHEETS.FATURALAR, FATURA_HEADERS);
   const id = nextFaturaId_();
   const now = nowStr_();
@@ -2654,13 +2685,13 @@ function createFatura_(data, needIds, sarfIds) {
   sheet.appendRow(row);
   if (data.Tedarikci) addListItem_('Tedarikci', data.Tedarikci);
   logAction_(null, 'Fatura Olusturuldu', id + ' - ' + (data.FaturaNo || ''));
-  if ((needIds && needIds.length) || (sarfIds && sarfIds.length)) linkFatura_(id, needIds, sarfIds);
+  if ((needIds && needIds.length) || (sarfIds && sarfIds.length) || (assetIds && assetIds.length)) linkFatura_(id, needIds, sarfIds, assetIds);
   return { id: id, message: 'Fatura olusturuldu.' };
 }
 
 // needIds/sarfIds verilirse: faturanin baglantili satir listesi TAM OLARAK bu
 // liste olur (listede olmayanlarin baglantisi kalkar, yeniler baglanir).
-function updateFatura_(id, data, needIds, sarfIds) {
+function updateFatura_(id, data, needIds, sarfIds, assetIds) {
   const existing = getFaturalar_().filter(function(f) { return f.ID === id; })[0];
   if (!existing) throw new Error('Fatura bulunamadi: ' + id);
   const patch = { SonGuncelleme: nowStr_() };
@@ -2672,18 +2703,22 @@ function updateFatura_(id, data, needIds, sarfIds) {
   patchRowsById_(SHEETS.FATURALAR, FATURA_HEADERS, patches);
   if (data.Tedarikci) addListItem_('Tedarikci', data.Tedarikci);
 
-  if (needIds !== undefined || sarfIds !== undefined) {
+  if (needIds !== undefined || sarfIds !== undefined || assetIds !== undefined) {
     const linked = getFaturaLinkedRows_(id);
     const linkedNeedIds = linked.needs.map(function(n) { return n.ID; });
     const linkedSarfIds = linked.sarf.map(function(s) { return s.ID; });
+    const linkedAssetIds = linked.assets.map(function(a) { return a.ID; });
     const keepNeed = needIds || linkedNeedIds;
     const keepSarf = sarfIds || linkedSarfIds;
+    const keepAsset = assetIds || linkedAssetIds;
     const dropNeed = linkedNeedIds.filter(function(x) { return keepNeed.indexOf(x) === -1; });
     const dropSarf = linkedSarfIds.filter(function(x) { return keepSarf.indexOf(x) === -1; });
-    if (dropNeed.length || dropSarf.length) unlinkFatura_(dropNeed, dropSarf);
+    const dropAsset = linkedAssetIds.filter(function(x) { return keepAsset.indexOf(x) === -1; });
+    if (dropNeed.length || dropSarf.length || dropAsset.length) unlinkFatura_(dropNeed, dropSarf, dropAsset);
     const addNeed = keepNeed.filter(function(x) { return linkedNeedIds.indexOf(x) === -1; });
     const addSarf = keepSarf.filter(function(x) { return linkedSarfIds.indexOf(x) === -1; });
-    if (addNeed.length || addSarf.length) linkFatura_(id, addNeed, addSarf);
+    const addAsset = keepAsset.filter(function(x) { return linkedAssetIds.indexOf(x) === -1; });
+    if (addNeed.length || addSarf.length || addAsset.length) linkFatura_(id, addNeed, addSarf, addAsset);
   }
   const fresh = getFaturalar_().filter(function(f) { return f.ID === id; })[0];
   propagateFaturaPayment_(fresh);
@@ -2695,7 +2730,7 @@ function deleteFatura_(id) {
   const rowIdx = findRowIndexById_(SHEETS.FATURALAR, 'ID', id);
   if (rowIdx === -1) throw new Error('Fatura bulunamadi: ' + id);
   const linked = getFaturaLinkedRows_(id);
-  unlinkFatura_(linked.needs.map(function(n) { return n.ID; }), linked.sarf.map(function(s) { return s.ID; }));
+  unlinkFatura_(linked.needs.map(function(n) { return n.ID; }), linked.sarf.map(function(s) { return s.ID; }), linked.assets.map(function(a) { return a.ID; }));
   ss_().getSheetByName(SHEETS.FATURALAR).deleteRow(rowIdx);
   logAction_(null, 'Fatura Silindi', id);
   return { deleted: id, message: 'Fatura silindi (baglantili satirlar oldugu gibi kaldi).' };

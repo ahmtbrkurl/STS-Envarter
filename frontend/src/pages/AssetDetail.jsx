@@ -5,6 +5,7 @@ import { api, BASE_URL } from '../api';
 import StatusBadge from '../components/StatusBadge.jsx';
 import AssetForm from './AssetForm.jsx';
 import { useLang, translateCategory } from '../i18n.jsx';
+import { splitLinks, mergeLinks, faturaLabel, odemeBadgeClass, odemeDurumuLabel } from '../faturaUtils.js';
 
 // GitHub Pages'te yayinladiginizda gercek adresinizi buraya yazin,
 // veya .env icinde VITE_PUBLIC_BASE_URL olarak tanimlayin.
@@ -55,11 +56,14 @@ export default function AssetDetail() {
   const [loadError, setLoadError] = useState('');
   const [uploadError, setUploadError] = useState('');
   const [sarfCost, setSarfCost] = useState(null);
+  const [faturalar, setFaturalar] = useState([]);
+  const [linking, setLinking] = useState(false);
   const { lang, t } = useLang();
 
   function load() {
-    Promise.all([api.getInventory(), api.getMovements(), api.getLists(), api.getEmployees()])
-      .then(([inv, mv, l, emp]) => {
+    Promise.all([api.getInventory(), api.getMovements(), api.getLists(), api.getEmployees(), api.getFaturalar().catch(() => [])])
+      .then(([inv, mv, l, emp, fat]) => {
+        setFaturalar(fat);
         const found = inv.find((a) => a.ID === id) || null;
         setAsset(found);
         setAllItems(inv);
@@ -131,6 +135,20 @@ export default function AssetDetail() {
     };
   }, [asset]);
 
+  // Eski (FaturaLink) belgeleri olan ve faturaya bagli olmayan cihazi tek tikla Faturalar'a tasir.
+  async function linkLegacyToInvoice() {
+    setLinking(true);
+    setUploadError('');
+    try {
+      await api.createFatura({ Tedarikci: asset.Tedarikci || '', FaturaTarihi: asset.SatinAlmaTarihi || '', BelgeLink: asset.FaturaLink || '', OdemeDurumu: 'Odenmedi', Notlar: 'Envanter belgelerinden olusturuldu: ' + asset.ID }, [], [], [asset.ID]);
+      load();
+    } catch (err) {
+      setUploadError(err.message);
+    } finally {
+      setLinking(false);
+    }
+  }
+
   async function handleFileUpload(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -139,8 +157,19 @@ export default function AssetDetail() {
     try {
       const base64 = await fileToBase64(file);
       const res = await api.uploadFile({ assetId: id, filename: file.name, mimeType: file.type, base64 });
+      // Tek yonetim: belge Faturalar sayfasindaki fatura kaydina da islenir.
+      // Cihaz zaten bir faturaya bagliysa belge o faturaya eklenir, degilse yeni fatura kaydi acilip cihaz baglanir.
+      const f = asset.FaturaID ? faturalar.find((x) => x.ID === asset.FaturaID) : null;
+      let note = '';
+      if (f && res.url) {
+        await api.updateFatura(f.ID, { BelgeLink: mergeLinks([f.BelgeLink, res.url]).join(', ') });
+        note = t('detail_added_to_invoice') + ' ' + f.ID;
+      } else if (res.url) {
+        const r = await api.createFatura({ Tedarikci: asset.Tedarikci || '', FaturaTarihi: asset.SatinAlmaTarihi || '', BelgeLink: res.url, OdemeDurumu: 'Odenmedi', Notlar: 'Envanter kartindan yuklendi: ' + asset.ID }, [], [], [asset.ID]);
+        note = t('detail_invoice_created') + ' ' + r.id;
+      }
       load();
-      alert('Belge yuklendi: ' + file.name);
+      alert(file.name + (note ? '\n' + note : ''));
     } catch (err) {
       setUploadError(err.message);
     } finally {
@@ -201,13 +230,45 @@ export default function AssetDetail() {
           )}
 
           <div className="section-title">{t('detail_documents')}</div>
-          {asset.FaturaLink
-            ? asset.FaturaLink.split(',').map((url, i) => (
-                <div key={i} style={{ marginBottom: 6 }}>
-                  <a href={url.trim()} target="_blank" rel="noreferrer">{`${i + 1}`} ↗</a>
-                </div>
-              ))
-            : <div className="page-sub" style={{ marginBottom: 10 }}>{t('detail_no_docs')}</div>}
+          {(() => {
+            const inv = asset.FaturaID ? faturalar.find((x) => x.ID === asset.FaturaID) : null;
+            const invDocs = splitLinks(inv && inv.BelgeLink);
+            const legacy = splitLinks(asset.FaturaLink).filter((u) => invDocs.indexOf(u) === -1);
+            return (
+              <>
+                {inv ? (
+                  <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: 10, marginBottom: 10 }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <strong>🧾 {t('detail_linked_invoice')}: {faturaLabel(inv)}</strong>
+                      <span className={`badge ${odemeBadgeClass(inv.OdemeDurumu || 'Odenmedi')}`} style={{ fontSize: 11 }}>{odemeDurumuLabel(inv.OdemeDurumu || 'Odenmedi', lang)}</span>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => navigate('/faturalar')}>{t('detail_open_invoices')}</button>
+                    </div>
+                    <div className="page-sub" style={{ marginTop: 4 }}>{[inv.ID, inv.Tedarikci, inv.FaturaTarihi].filter(Boolean).join(' · ')}</div>
+                    <div style={{ marginTop: 6 }}>
+                      {invDocs.length ? invDocs.map((url, i) => (
+                        <span key={i} style={{ marginRight: 10 }}><a href={url} target="_blank" rel="noreferrer">{i + 1} ↗</a></span>
+                      )) : <span className="page-sub">{t('detail_no_docs')}</span>}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="page-sub" style={{ marginBottom: 6 }}>{asset.FaturaLink ? t('detail_not_linked_invoice') : t('detail_no_docs')}</div>
+                )}
+                {legacy.length > 0 && (
+                  <div style={{ marginBottom: 8 }}>
+                    <div className="page-sub" style={{ marginBottom: 4 }}>{t('detail_legacy_docs')}</div>
+                    {legacy.map((url, i) => (
+                      <span key={i} style={{ marginRight: 10 }}><a href={url} target="_blank" rel="noreferrer">{i + 1} ↗</a></span>
+                    ))}
+                  </div>
+                )}
+                {!inv && asset.FaturaLink && (
+                  <button type="button" className="btn btn-primary btn-sm" style={{ marginRight: 8 }} onClick={linkLegacyToInvoice} disabled={linking}>
+                    {linking ? '...' : t('detail_move_to_invoices')}
+                  </button>
+                )}
+              </>
+            );
+          })()}
           <label className="btn btn-ghost btn-sm" style={{ display: 'inline-flex' }}>
             {uploading ? '...' : `+ ${t('detail_upload')}`}
             <input type="file" hidden onChange={handleFileUpload} disabled={uploading} />

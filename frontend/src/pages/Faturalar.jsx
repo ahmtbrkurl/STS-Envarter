@@ -18,7 +18,11 @@ function sarfText(s, t) {
   return `${t('inv_sarf_order')}: ${s.MalzemeAdi || s.MalzemeID}${s.Miktar ? ' ×' + s.Miktar : ''}`;
 }
 function rowDate(r) {
-  return String(r.SiparisTarihi || r.PlanlananTarih || r.OlusturmaTarihi || '').slice(0, 10);
+  return String(r.SiparisTarihi || r.PlanlananTarih || r.SatinAlmaTarihi || r.OlusturmaTarihi || '').slice(0, 10);
+}
+// Envanter cihazi: "🖥 IT-0006 · Marka Model · SN ..."
+function assetText(a) {
+  return `🖥 ${a.ID} · ${[a.Marka, a.Model].filter(Boolean).join(' ') || a.Kategori}${a.SeriNo ? ' · SN ' + a.SeriNo : ''}${a.AtananKisi ? ' · ' + a.AtananKisi : ''}`;
 }
 
 export default function Faturalar() {
@@ -26,6 +30,7 @@ export default function Faturalar() {
   const [faturalar, setFaturalar] = useState([]);
   const [needs, setNeeds] = useState([]);
   const [siparisler, setSiparisler] = useState([]);
+  const [assets, setAssets] = useState([]);
   const [lists, setLists] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -38,19 +43,70 @@ export default function Faturalar() {
   function load() {
     setLoading(true);
     setError('');
-    return Promise.all([api.getFaturalar(), api.getNeeds(), api.getSarfSiparisleri(), api.getLists()])
-      .then(([f, n, s, l]) => { setFaturalar(f); setNeeds(n); setSiparisler(s); setLists(l); })
+    return Promise.all([api.getFaturalar(), api.getNeeds(), api.getSarfSiparisleri(), api.getLists(), api.getInventory()])
+      .then(([f, n, s, l, a]) => { setFaturalar(f); setNeeds(n); setSiparisler(s); setLists(l); setAssets(a); })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
   }
   useEffect(() => { load(); }, []);
 
+  // Pencere acilmadan once veriyi tazele: bayat listeyle kaydedip baska birinin yaptigi
+  // cihaz/satir baglantisini yanlislikla dusurmeyelim. (Onbellekten degil, canli veri)
+  const [opening, setOpening] = useState(false);
+  async function openModal(m) {
+    setOpening(true);
+    try { await load(); } finally { setOpening(false); }
+    setModal(m);
+  }
+
+  // Envanter kartlarindaki ESKI belge linkleri (FaturaLink) olup faturaya bagli olmayan cihazlar:
+  // ayni belge setini paylasanlar tek fatura kaydinda toplanir.
+  const legacyGroups = useMemo(() => {
+    const groups = {};
+    assets.forEach((a) => {
+      const links = splitLinks(a.FaturaLink);
+      if (!links.length || a.FaturaID) return;
+      const key = links.slice().sort().join('|');
+      (groups[key] = groups[key] || { links, assets: [] }).assets.push(a);
+    });
+    return Object.values(groups);
+  }, [assets]);
+  const [migrating, setMigrating] = useState(false);
+  async function migrateLegacy() {
+    const n = legacyGroups.reduce((s, g) => s + g.assets.length, 0);
+    if (!confirm(t('inv_migrate_confirm').replace('{n}', n).replace('{m}', legacyGroups.length))) return;
+    setMigrating(true);
+    setError('');
+    let done = 0;
+    try {
+      for (const g of legacyGroups) {
+        const sup = [...new Set(g.assets.map((a) => a.Tedarikci).filter(Boolean))];
+        await api.createFatura({
+          Tedarikci: sup.length === 1 ? sup[0] : '',
+          FaturaTarihi: g.assets[0].SatinAlmaTarihi || '',
+          BelgeLink: g.links.join(', '),
+          OdemeDurumu: 'Odenmedi',
+          Notlar: 'Envanter belgelerinden otomatik aktarildi (fatura no/tutar eksik olabilir): ' + g.assets.map((a) => a.ID).join(', ')
+        }, [], [], g.assets.map((a) => a.ID));
+        done++;
+      }
+      alert(t('inv_migrate_done').replace('{m}', done));
+    } catch (e) {
+      setError(e.message + ' (' + done + '/' + legacyGroups.length + ')');
+    } finally {
+      setMigrating(false);
+      load();
+    }
+  }
+
   const linkedByFatura = useMemo(() => {
     const map = {};
-    needs.forEach((n) => { if (n.FaturaID) (map[n.FaturaID] = map[n.FaturaID] || { needs: [], sarf: [] }).needs.push(n); });
-    siparisler.forEach((s) => { if (s.FaturaID) (map[s.FaturaID] = map[s.FaturaID] || { needs: [], sarf: [] }).sarf.push(s); });
+    const slot = (id) => (map[id] = map[id] || { needs: [], sarf: [], assets: [] });
+    needs.forEach((n) => { if (n.FaturaID) slot(n.FaturaID).needs.push(n); });
+    siparisler.forEach((s) => { if (s.FaturaID) slot(s.FaturaID).sarf.push(s); });
+    assets.forEach((a) => { if (a.FaturaID) slot(a.FaturaID).assets.push(a); });
     return map;
-  }, [needs, siparisler]);
+  }, [needs, siparisler, assets]);
 
   const counts = useMemo(() => {
     const c = { TeklifFiyat: 0, Odenmedi: 0, KismenOdendi: 0, Odendi: 0, Iade: 0, Iptal: 0 };
@@ -84,9 +140,12 @@ export default function Faturalar() {
           <div className="page-sub">{t('inv_sub')}</div>
         </div>
         <div className="no-print" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {legacyGroups.length > 0 && (
+            <button className="btn btn-ghost" onClick={migrateLegacy} disabled={migrating}>{migrating ? '...' : `📥 ${t('inv_migrate_btn')} (${legacyGroups.reduce((s, g) => s + g.assets.length, 0)})`}</button>
+          )}
           <button className="btn btn-ghost" onClick={() => setShowPlan(true)}>📅 {t('needs_monthly_plan')}</button>
           <button className="btn btn-ghost" onClick={() => setShowAuto(true)}>✨ {t('inv_auto_group')}</button>
-          <button className="btn btn-primary" onClick={() => setModal({ mode: 'new' })}>+ {t('inv_new')}</button>
+          <button className="btn btn-primary" onClick={() => openModal({ mode: 'new' })} disabled={opening}>+ {t('inv_new')}</button>
         </div>
       </div>
 
@@ -134,14 +193,15 @@ export default function Faturalar() {
             </thead>
             <tbody>
               {filtered.map((f) => {
-                const linked = linkedByFatura[f.ID] || { needs: [], sarf: [] };
-                const total = linked.needs.length + linked.sarf.length;
+                const linked = linkedByFatura[f.ID] || { needs: [], sarf: [], assets: [] };
+                const total = linked.needs.length + linked.sarf.length + linked.assets.length;
                 const preview = linked.needs.slice(0, 2).map((n) => needText(n, lang))
-                  .concat(linked.sarf.slice(0, Math.max(0, 2 - linked.needs.length)).map((s) => sarfText(s, t)));
+                  .concat(linked.sarf.slice(0, Math.max(0, 2 - linked.needs.length)).map((s) => sarfText(s, t)))
+                  .concat(linked.assets.slice(0, Math.max(0, 2 - linked.needs.length - linked.sarf.length)).map((a) => assetText(a)));
                 const docs = splitLinks(f.BelgeLink);
                 const st = f.OdemeDurumu || 'Odenmedi';
                 return (
-                  <tr key={f.ID} style={{ cursor: 'pointer' }} onClick={() => setModal({ id: f.ID })}>
+                  <tr key={f.ID} style={{ cursor: 'pointer' }} onClick={() => openModal({ id: f.ID })}>
                     <td style={{ fontWeight: 600 }}>
                       {faturaLabel(f)}
                       {f.FaturaNo && <div className="mono page-sub" style={{ fontSize: 11 }}>{f.ID}</div>}
@@ -164,7 +224,7 @@ export default function Faturalar() {
                       ))}
                     </td>
                     <td className="no-print" onClick={(e) => e.stopPropagation()}>
-                      <button className="btn btn-ghost btn-sm" onClick={() => setModal({ id: f.ID })}>{t('needs_edit')}</button>
+                      <button className="btn btn-ghost btn-sm" onClick={() => openModal({ id: f.ID })}>{t('needs_edit')}</button>
                     </td>
                   </tr>
                 );
@@ -183,6 +243,7 @@ export default function Faturalar() {
           fatura={modal.mode === 'new' ? null : modalFatura}
           needs={needs}
           siparisler={siparisler}
+          assets={assets}
           lists={lists}
           onClose={() => setModal(null)}
           onSaved={handleSaved}
@@ -207,7 +268,7 @@ export default function Faturalar() {
 }
 
 // ============ Fatura olustur / duzenle ============
-function FaturaModal({ fatura, needs, siparisler, lists, onClose, onSaved, onDocsChanged }) {
+function FaturaModal({ fatura, needs, siparisler, assets, lists, onClose, onSaved, onDocsChanged }) {
   const { t, lang } = useLang();
   const isNew = !fatura;
   const [form, setForm] = useState({
@@ -226,6 +287,9 @@ function FaturaModal({ fatura, needs, siparisler, lists, onClose, onSaved, onDoc
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [rowSearch, setRowSearch] = useState('');
+  const [kindFilter, setKindFilter] = useState('all'); // all | rows | assets
+  const [freeOnly, setFreeOnly] = useState(true); // true: baska faturaya bagli olanlari gizle
+  const [limit, setLimit] = useState(MAX_PICKER_ROWS);
 
   // Bu faturaya HALEN bagli satirlar (modal acildigi andaki) - secimin baslangici.
   const initialKeys = useMemo(() => {
@@ -233,9 +297,10 @@ function FaturaModal({ fatura, needs, siparisler, lists, onClose, onSaved, onDoc
     if (fatura) {
       needs.forEach((n) => { if (n.FaturaID === fatura.ID) s.add('need:' + n.ID); });
       siparisler.forEach((o) => { if (o.FaturaID === fatura.ID) s.add('sarf:' + o.ID); });
+      assets.forEach((a) => { if (a.FaturaID === fatura.ID) s.add('asset:' + a.ID); });
     }
     return s;
-  }, [fatura, needs, siparisler]);
+  }, [fatura, needs, siparisler, assets]);
   const [selected, setSelected] = useState(() => new Set(initialKeys));
 
   // Secilebilir satirlar: TUM durumlar (Bekleyen/Siparis Verildi/Karsilandi/Iptal).
@@ -248,6 +313,9 @@ function FaturaModal({ fatura, needs, siparisler, lists, onClose, onSaved, onDoc
     siparisler.forEach((s) => {
       out.push({ key: 'sarf:' + s.ID, kind: 'sarf', row: s, text: sarfText(s, t) });
     });
+    assets.forEach((a) => {
+      out.push({ key: 'asset:' + a.ID, kind: 'asset', row: a, text: assetText(a) });
+    });
     out.sort((a, b) => {
       const rank = (c) => (initialKeys.has(c.key) ? 0 : c.row.FaturaID ? 2 : 1);
       const ai = rank(a);
@@ -256,15 +324,18 @@ function FaturaModal({ fatura, needs, siparisler, lists, onClose, onSaved, onDoc
       return rowDate(b.row).localeCompare(rowDate(a.row));
     });
     return out;
-  }, [needs, siparisler, fatura, initialKeys, lang, t]);
+  }, [needs, siparisler, assets, fatura, initialKeys, lang, t]);
 
   const shownRows = useMemo(() => {
     const q = rowSearch.trim().toLowerCase();
+    const byKind = candidates
+      .filter((c) => kindFilter === 'all' || (kindFilter === 'assets' ? c.kind === 'asset' : c.kind !== 'asset'))
+      .filter((c) => !freeOnly || initialKeys.has(c.key) || selected.has(c.key) || !c.row.FaturaID);
     const list = q
-      ? candidates.filter((c) => (c.text + ' ' + (c.row.Tedarikci || '') + ' ' + (c.row.Durum || '')).toLowerCase().includes(q))
-      : candidates;
+      ? byKind.filter((c) => (c.text + ' ' + (c.row.Tedarikci || '') + ' ' + (c.row.Durum || '') + ' ' + (c.row.Kategori || '')).toLowerCase().includes(q))
+      : byKind;
     return list;
-  }, [candidates, rowSearch]);
+  }, [candidates, rowSearch, kindFilter, freeOnly, initialKeys, selected]);
 
   const selectedTotals = useMemo(() => {
     const totals = {};
@@ -280,11 +351,14 @@ function FaturaModal({ fatura, needs, siparisler, lists, onClose, onSaved, onDoc
   const willChange = useMemo(() => {
     let n = 0;
     candidates.forEach((c) => {
-      if (!selected.has(c.key) || initialKeys.has(c.key)) return;
+      if (!selected.has(c.key) || initialKeys.has(c.key) || c.kind === 'asset') return;
       if ((c.row.OdemeDurumu || 'Odenmedi') !== form.OdemeDurumu) n++;
     });
     return n;
   }, [candidates, selected, initialKeys, form.OdemeDurumu]);
+
+  // Baska bir faturaya bagli olup bu faturaya TASINACAK kayitlar (cihaz dahil).
+  const movedFromOther = useMemo(() => candidates.filter((c) => selected.has(c.key) && !initialKeys.has(c.key) && c.row.FaturaID && c.row.FaturaID !== (fatura && fatura.ID)), [candidates, selected, initialKeys, fatura]);
 
   function toggle(key) {
     setSelected((prev) => {
@@ -310,12 +384,13 @@ function FaturaModal({ fatura, needs, siparisler, lists, onClose, onSaved, onDoc
     try {
       const needIds = [...selected].filter((k) => k.startsWith('need:')).map((k) => k.slice(5));
       const sarfIds = [...selected].filter((k) => k.startsWith('sarf:')).map((k) => k.slice(5));
+      const assetIds = [...selected].filter((k) => k.startsWith('asset:')).map((k) => k.slice(6));
       let id = fatura?.ID;
       if (isNew) {
-        const res = await api.createFatura(form, needIds, sarfIds);
+        const res = await api.createFatura(form, needIds, sarfIds, assetIds);
         id = res.id;
       } else {
-        await api.updateFatura(fatura.ID, form, needIds, sarfIds);
+        await api.updateFatura(fatura.ID, form, needIds, sarfIds, assetIds);
       }
       onSaved(id, openDocsAfter);
     } catch (err) {
@@ -447,6 +522,14 @@ function FaturaModal({ fatura, needs, siparisler, lists, onClose, onSaved, onDoc
           {t('inv_linked_rows')} <span className="page-sub">({selected.size} {t('inv_selected_count')})</span>
         </div>
         <div className="page-sub" style={{ marginBottom: 8 }}>{t('inv_pick_hint')}</div>
+        <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {[['all', t('needs_all')], ['rows', t('inv_kind_rows')], ['assets', t('inv_kind_assets')]].map(([k, label]) => (
+            <button key={k} type="button" className={`btn btn-sm ${kindFilter === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setKindFilter(k)}>{label}</button>
+          ))}
+          <label style={{ fontSize: 12.5, marginLeft: 8, display: 'inline-flex', gap: 5, alignItems: 'center' }}>
+            <input type="checkbox" checked={freeOnly} onChange={(e) => setFreeOnly(e.target.checked)} /> {t('inv_free_only')}
+          </label>
+        </div>
         <input
           value={rowSearch}
           onChange={(e) => setRowSearch(e.target.value)}
@@ -454,7 +537,7 @@ function FaturaModal({ fatura, needs, siparisler, lists, onClose, onSaved, onDoc
           style={{ width: '100%', marginBottom: 8 }}
         />
         <div style={{ border: '1px solid var(--border)', borderRadius: 8, maxHeight: 260, overflowY: 'auto' }}>
-          {shownRows.slice(0, MAX_PICKER_ROWS).map((c) => {
+          {shownRows.slice(0, limit).map((c) => {
             const r = c.row;
             return (
               <label key={c.key} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '7px 10px', borderBottom: '1px solid var(--border)', fontSize: 12.5, cursor: 'pointer' }}>
@@ -465,17 +548,30 @@ function FaturaModal({ fatura, needs, siparisler, lists, onClose, onSaved, onDoc
                     {[r.Tedarikci, rowDate(r), r.Fiyat ? `${r.Fiyat} ${r.ParaBirimi || ''}` : '', r.Durum, r.FaturaID && !initialKeys.has(c.key) ? `🧾 ${r.FaturaID}` : ''].filter(Boolean).join(' · ')}
                   </div>
                 </span>
-                <span className={`badge ${odemeBadgeClass(r.OdemeDurumu || 'Odenmedi')}`} style={{ fontSize: 10 }}>
-                  {odemeDurumuLabel(r.OdemeDurumu || 'Odenmedi', lang)}
-                </span>
+                {c.kind === 'asset' ? (
+                  <span className="badge badge-gray" style={{ fontSize: 10 }}>{r.Durum || t('inv_kind_assets')}</span>
+                ) : (
+                  <span className={`badge ${odemeBadgeClass(r.OdemeDurumu || 'Odenmedi')}`} style={{ fontSize: 10 }}>
+                    {odemeDurumuLabel(r.OdemeDurumu || 'Odenmedi', lang)}
+                  </span>
+                )}
               </label>
             );
           })}
           {shownRows.length === 0 && <div className="empty-state">{t('no_results')}</div>}
-          {shownRows.length > MAX_PICKER_ROWS && (
-            <div className="page-sub" style={{ padding: 8 }}>+{shownRows.length - MAX_PICKER_ROWS} … ({t('inv_search_rows')})</div>
+          {shownRows.length > limit && (
+            <div style={{ padding: 8 }}>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + MAX_PICKER_ROWS)}>
+                {t('inv_show_more')} (+{shownRows.length - limit})
+              </button>
+            </div>
           )}
         </div>
+        {movedFromOther.length > 0 && (
+          <div className="page-sub" style={{ marginTop: 8, color: 'var(--amber, #b7791f)' }}>
+            ⚠ {movedFromOther.length} {t('inv_will_move')}: {movedFromOther.slice(0, 5).map((c) => `${c.row.ID} (${c.row.FaturaID})`).join(', ')}{movedFromOther.length > 5 ? ' …' : ''}
+          </div>
+        )}
         {willChange > 0 && (
           <div className="page-sub" style={{ marginTop: 8, color: 'var(--amber, #b7791f)' }}>
             ⚠ {willChange} {t('inv_will_change')}

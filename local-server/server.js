@@ -246,15 +246,15 @@ app.post('/', async (req, res) => {
       case 'fulfillSarfSiparis':
         return jsonOut(res, await helpers.fulfillSarfSiparis(id, user));
       case 'createFatura':
-        return jsonOut(res, await helpers.createFatura(data.fatura, data.needIds, data.sarfIds));
+        return jsonOut(res, await helpers.createFatura(data.fatura, data.needIds, data.sarfIds, data.assetIds));
       case 'updateFatura':
-        return jsonOut(res, await helpers.updateFatura(id, data.fatura, data.needIds, data.sarfIds));
+        return jsonOut(res, await helpers.updateFatura(id, data.fatura, data.needIds, data.sarfIds, data.assetIds));
       case 'deleteFatura':
         return jsonOut(res, await helpers.deleteFatura(id));
       case 'linkFatura':
-        return jsonOut(res, await helpers.linkFatura(id, data.needIds, data.sarfIds));
+        return jsonOut(res, await helpers.linkFatura(id, data.needIds, data.sarfIds, data.assetIds));
       case 'unlinkFatura':
-        return jsonOut(res, await helpers.unlinkFatura(data.needIds, data.sarfIds));
+        return jsonOut(res, await helpers.unlinkFatura(data.needIds, data.sarfIds, data.assetIds));
       case 'createFaturalarFromGroups':
         return jsonOut(res, await helpers.createFaturalarFromGroups(data.groups));
       case 'yonetimRaporKaydet':
