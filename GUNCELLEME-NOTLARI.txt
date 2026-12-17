@@ -211,3 +211,5 @@ Degisen: local-server/helpers.js, server.js, apps-script/Code.gs, frontend: fatu
 - Degisen: employeeScopes.js (yeni), printerExport.js, managementReport.js, managementHtml.js, accessResources.jsx, pages/Calisanlar, Ihtiyaclar, Raporlar, Dashboard, AssetForm, TeslimFormu
 
 v14: Outlook kisi listesi CSV - ilk sutun basligi BOM yuzunden eslenmiyordu (sadece soyad gorunuyordu). Ilk sutun bos 'Title', ad sutunu 'First Name' yapildi.
+
+v14 (ek): Outlook CSV: Unvan/Departman/Firma Latin harfe cevrilir (ANSI bozulmasi), "File As"=Ad Soyad ile ada gore siralama, satirlar ada gore sirali.

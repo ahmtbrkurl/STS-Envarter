@@ -88,23 +88,29 @@ export default function Calisanlar() {
     const list = employees.filter((e) => isDirectoryPerson(e) && validEmails(e.Email).length > 0);
     // NOT: dosyanin basindaki UTF-8 BOM'u Outlook ilk basligin icine okuyor ("ï»¿Name") ve o sutunu eslemiyor;
     // bu yuzden ilk sutun zararsiz bos bir 'Title' sutunu, ad alani da Outlook'un standart adi 'First Name'.
-    const headers = ['Title', 'First Name', 'Last Name', 'Job Title', 'Department', 'Company', 'E-mail Address', 'E-mail 2 Address'];
+    const headers = ['Title', 'First Name', 'Last Name', 'File As', 'Job Title', 'Department', 'Company', 'E-mail Address', 'E-mail 2 Address'];
     const rows = list.map((e) => {
       const { first, last } = splitNameParts(e.AdSoyad);
+      const firstA = toAsciiChars(first);
+      const lastA = toAsciiChars(last).toUpperCase();
       // Bazi kisilerin birden fazla e-postasi (virgulle ayrilmis) oluyor -
       // ikisini de aliyoruz, Outlook'un kendi "E-mail 2 Address" alanina.
       const emails = validEmails(e.Email);
       return [
         '',
-        toAsciiChars(first),
-        toAsciiChars(last).toUpperCase(),
-        e.Unvan || '',
-        e.Departman || '',
-        e.Firma || 'STS-Akkuyu',
+        firstA,
+        lastA,
+        // Outlook varsayilan 'Soyad, Ad' siralar; 'File As' ile 'Ad Soyad' yapip ada gore siralatiyoruz.
+        `${firstA} ${lastA}`.trim(),
+        // Outlook CSV'yi ANSI okuyor: Kiril/Turkce karakterler bozulur -> Latin harflere cevir.
+        toAsciiChars(e.Unvan || ''),
+        toAsciiChars(e.Departman || ''),
+        toAsciiChars(e.Firma || 'STS-Akkuyu'),
         emails[0] || '',
         emails[1] || ''
       ];
     });
+    rows.sort((a, b) => String(a[3]).localeCompare(String(b[3]), 'en'));
     const csv = Papa.unparse({ fields: headers, data: rows });
     // Dosya ADINDA Kiril karakter olursa Windows/tarayici bazen dosyayi
     // "???" gibi bozuk bir isimle kaydediyor (goruldu) - bu yuzden dosya
