@@ -6,6 +6,7 @@ import { api } from '../api';
 import { PRE_ORDER, ORDERED_OPEN, OPEN_NEED } from '../needStatus.js';
 import { useLang, translateStatus, translateCategory } from '../i18n.jsx';
 
+import { isHeadcountPerson } from '../employeeScopes.js';
 const CURRENCY_SYMBOL = { TRY: '₺', USD: '$', EUR: '€', RUB: '₽' };
 
 export default function Dashboard() {
@@ -75,7 +76,7 @@ export default function Dashboard() {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const upcomingStarters = employees
-    .filter((e) => !e.ITMuaf && (e.AktifMi === 'Aktif' || e.AktifMi === 'Beklemede') && (!e.Firma || e.Firma === 'STS-Akkuyu'))
+    .filter((e) => isHeadcountPerson(e))
     .map((e) => {
       // Kisi her iki bilgisayar kategorisinden de (Dizustu VE Masaustu) muafsa,
       // zaten "eksik bilgisayari" olamaz - hic gosterilmez.
@@ -111,7 +112,7 @@ export default function Dashboard() {
     const diffDays = Math.round((target - today) / 86400000);
     return diffDays <= 14;
   }
-  const missingComEmployees = employees.filter((e) => !e.ITMuaf && (e.AktifMi === 'Aktif' || e.AktifMi === 'Beklemede') && (!e.Firma || e.Firma === 'STS-Akkuyu') && !(e.Email && e.Email.toLowerCase().includes('@sts-org.com')) && withinStartWindow(e));
+  const missingComEmployees = employees.filter((e) => isHeadcountPerson(e) && !(e.Email && e.Email.toLowerCase().includes('@sts-org.com')) && withinStartWindow(e));
   const hasForm = (e) => String(e.TeslimFormLink || '').trim() !== '';
   const assignedCount = {};
   items.forEach((a) => { if (a.AtananKisi) assignedCount[a.AtananKisi] = (assignedCount[a.AtananKisi] || 0) + 1; });

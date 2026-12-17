@@ -3,6 +3,7 @@
 // sheet'indeki sutun, backend CALISAN_HEADERS'ta da olmali).
 import { useLang } from './i18n.jsx';
 
+import { isHeadcountPerson } from './employeeScopes.js';
 export const ACCESS_RESOURCES = [
   { key: 'Dosya', field: 'ErisimDosya', label: { tr: 'ООО «СТС» – Dosya Kaynağı', ru: 'ООО «СТС» – Файловый ресурс', en: 'ООО «СТС» – File Resource' } },
   { key: '1C', field: 'Erisim1C', label: { tr: 'ООО «СТС» – 1C «Doküman Akışı»', ru: 'ООО «СТС» – 1C «Документооборот»', en: 'ООО «СТС» – 1C «Document Workflow»' } }
@@ -26,7 +27,7 @@ export function isAccessExempt(e, res) {
 
 // Panelde "eksik" sayilacak calisanlar: aktif/beklemede, STS-Akkuyu, IT muaf degil.
 export function isTrackedEmployee(e) {
-  return !e.ITMuaf && (e.AktifMi === 'Aktif' || e.AktifMi === 'Beklemede') && (!e.Firma || e.Firma === 'STS-Akkuyu');
+  return isHeadcountPerson(e);
 }
 
 // { res, missing: [employee], exempt: [employee] } her kaynak icin

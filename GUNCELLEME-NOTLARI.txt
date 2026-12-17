@@ -196,3 +196,16 @@ DUZELTMELER (ekip bulgulari)
 - Faturalar: cift gonderim korumasi, tablo yenilenirken yanip sönmez, aktarim hatasi ekranda kalir, tarih siralamasi tutarli.
 - HTML rapor: durum cipleri satir sarar, metinler kacislanir; sarf siparisleri bagli adetlere dahil.
 Degisen: local-server/helpers.js, server.js, apps-script/Code.gs, frontend: faturaUtils, exportUtils, i18n, managementReport/Html, reportTemplate.html, pages/Faturalar, AssetDetail, Envanter, Raporlar, MalzemeGirisCikis, YonetimRaporu
+
+=== v12: Ihtiyac Listesi - cihaz uzerinden fatura baglantisi ===
+- Karsilanan ihtiyac satiri (BaglantiliVarlikID) bir cihaza bagliysa ve CIHAZ bir faturaya bagliysa, satir artik "Faturaya bagli degil / Odenmedi" yerine
+  o faturayi ve faturanin ODEME DURUMUNU gosterir ("cihaz uzerinden: IT-0036"). CSV'deki fatura sutunu ve HTML Yonetim Raporu (ihtiyac sekmesi) da ayni kurali kullanir.
+- Degisen: faturaUtils.js (needInvoice), i18n.jsx, pages/Ihtiyaclar.jsx, managementHtml.js
+
+=== v13: Calisan listeleri - tek kural kaynagi (employeeScopes.js) ===
+- Outlook CSV ve Xerox/Kyocera adres defterleri: firma fark etmeksizin AKTIF olan herkes (gecerli e-postasi olanlar). Outlook "Company" sutunu kisinin gercek firmasi; dosya adi STS-Outlook-Kisiler.csv.
+  (Eskiden sadece Firma bos/"STS-Akkuyu" olanlar: STS-Akkuyu-Formen Erdal Bulut disarida kaliyordu.)
+- "STS-Akkuyu-Formen" gibi STS-Akkuyu ile baslayan firmalar Akkuyu sahasi sayilir: panel, raporlar, yeni ihtiyac listesi, eksik hesaplari ve yonetim raporlarinda artik dahil. STS-Rusya vb. hala ayri.
+- Cihaz atama onerileri (cihaz formu, teslim formu "yeni kullanici"): Pasif ve Iptal olanlar listelenmez (Envanter kisi filtresi ve toplu teslim hala hepsini gosterir).
+- Ayni filtre kosulu 12 yerde kopyaydi; artik hepsi frontend/src/employeeScopes.js'den okur.
+- Degisen: employeeScopes.js (yeni), printerExport.js, managementReport.js, managementHtml.js, accessResources.jsx, pages/Calisanlar, Ihtiyaclar, Raporlar, Dashboard, AssetForm, TeslimFormu

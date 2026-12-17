@@ -9,6 +9,7 @@ import { useLang, translateStatus, translateCategory } from '../i18n.jsx';
 import { timestampedFilename, downloadCsv, assetExportTable } from '../exportUtils.js';
 import { exportManagementReport } from '../managementReport.js';
 
+import { isHeadcountPerson } from '../employeeScopes.js';
 const ALL_SECTIONS = ['durum', 'kategori', 'lokasyon', 'marka', 'butce', 'garanti', 'calisan', 'sahiplik', 'ihtiyac', 'hareketler'];
 const CHART_COLORS = ['#2E7D6B', '#1E3A52', '#B4720B', '#6B7280', '#7C9CBF', '#B23A34'];
 const LOCALE_MAP = { tr: 'tr-TR', ru: 'ru-RU', en: 'en-US' };
@@ -80,7 +81,7 @@ export default function Raporlar() {
   }
 
   function computeOwnership(kategoriler) {
-    const activeEmployees = employees.filter((e) => (e.AktifMi === 'Aktif' || e.AktifMi === 'Beklemede') && !e.ITMuaf && (!e.Firma || e.Firma === 'STS-Akkuyu'));
+    const activeEmployees = employees.filter((e) => isHeadcountPerson(e));
     const hasIt = new Set(items.filter((a) => kategoriler.has(a.Kategori) && a.AtananKisi).map((a) => a.AtananKisi));
     const withIt = activeEmployees.filter((e) => hasIt.has(e.AdSoyad));
     const withoutIt = activeEmployees.filter((e) => !hasIt.has(e.AdSoyad));

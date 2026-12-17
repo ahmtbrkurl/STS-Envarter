@@ -5,6 +5,7 @@
 import ExcelJS from 'exceljs';
 import { amountsOf, fmtMoney, faturaLabel, splitLinks as splitFLinks, odemeDurumuLabel, ODEME_DURUMU_OPTIONS } from './faturaUtils.js';
 
+import { isHeadcountPerson, isAkkuyuFirma } from './employeeScopes.js';
 // ---- Basit, bagimsiz (kutuphanesiz) canvas bar-grafik uretici ----
 // Not: Bu grafik STATIK bir goruntudur - Excel'de filtre degistirince
 // otomatik guncellenmez (native Excel grafikleri ExcelJS'te guvenilir
@@ -419,7 +420,7 @@ export async function exportManagementReport({ items, needs, employees, rates, f
   // alan) kisiler "aktif calisan" SAYISINA dahil edilmez - ama envanter/
   // ihtiyac takibi onlar icin de aynen devam eder, sadece bu ozet sayida
   // AYRI gosterilirler ki gercek personel sayisi sasirtici cikmasin.
-  const isStsAkkuyu = (e) => !e.Firma || e.Firma === 'STS-Akkuyu';
+  const isStsAkkuyu = isAkkuyuFirma; // Akkuyu sahasi (STS-Akkuyu + STS-Akkuyu-Formen ...)
   const currentActiveCount = employees.filter((e) => e.AktifMi === 'Aktif' && isStsAkkuyu(e)).length;
   const otherCompanyActiveCount = employees.filter((e) => e.AktifMi === 'Aktif' && !isStsAkkuyu(e)).length;
   // "Tum secenekleri" (Aktif/Beklemede/Pasif/Iptal) tek bakista gosteren ozet.
@@ -584,7 +585,7 @@ export async function exportManagementReport({ items, needs, employees, rates, f
     if (!target) return null;
     return Math.round((target - todayMid) / 86400000);
   }
-  const activeEmployeesForMissing = employees.filter((e) => (e.AktifMi === 'Aktif' || e.AktifMi === 'Beklemede') && !e.ITMuaf && (!e.Firma || e.Firma === 'STS-Akkuyu'));
+  const activeEmployeesForMissing = employees.filter((e) => isHeadcountPerson(e));
   const hasComputer = new Set(items.filter((a) => ['Dizustu Bilgisayar', 'Masaustu Bilgisayar'].includes(a.Kategori) && a.AtananKisi).map((a) => a.AtananKisi));
   const missingComputerEmployeesAll = activeEmployeesForMissing.filter((e) => {
     if (hasComputer.has(e.AdSoyad)) return false;
@@ -794,7 +795,7 @@ export async function exportManagementReport({ items, needs, employees, rates, f
   wsMissing.getCell('B2').value = t('needs_missing_board_title');
   wsMissing.getCell('B2').font = TITLE_FONT;
 
-  const activeEmployees = employees.filter((e) => (e.AktifMi === 'Aktif' || e.AktifMi === 'Beklemede') && !e.ITMuaf && (!e.Firma || e.Firma === 'STS-Akkuyu'));
+  const activeEmployees = employees.filter((e) => isHeadcountPerson(e));
   const MISSING_GROUPS = [
     { label: 'Bilgisayar', kategoriler: ['Dizustu Bilgisayar', 'Masaustu Bilgisayar'] },
     { label: 'Monitor', kategoriler: ['Monitor'] }

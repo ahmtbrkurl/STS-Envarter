@@ -9,11 +9,12 @@ import { useLang, translateCategory } from '../i18n.jsx';
 import { timestampedFilename, downloadCsv, excelSafeText } from '../exportUtils.js';
 import {
   ODEME_DURUMU_OPTIONS, odemeDurumuLabel, odemeBadgeClass, fileToBase64, splitLinks,
-  buildFaturaMap, faturaLabel, effectiveDocs
+  buildFaturaMap, faturaLabel, effectiveDocs, needInvoice
 } from '../faturaUtils.js';
 
 const PAGE_SIZE = 10;
 import { PRE_ORDER, ORDERED_OPEN, OPEN_NEED, PLAN_STATUS_TEXT } from '../needStatus.js';
+import { isHeadcountPerson } from '../employeeScopes.js';
 const STATUS_TABS = ['Bekleniyor', 'Onaylandi', 'Siparis Verildi', 'Yolda', 'KismenAlindi', 'Karsilandi', 'Iptal', 'Hepsi'];
 
 // Aylik Satin Alma Plani ozelligi, satin alma sefinin GERCEK sablon dosyasini
@@ -158,7 +159,7 @@ export default function Ihtiyaclar() {
   ];
 
   const missingBoards = useMemo(() => {
-    const activeEmployees = employees.filter((e) => (e.AktifMi === 'Aktif' || e.AktifMi === 'Beklemede') && !e.ITMuaf && (!e.Firma || e.Firma === 'STS-Akkuyu'));
+    const activeEmployees = employees.filter((e) => isHeadcountPerson(e));
     return MISSING_GROUPS.map((group) => {
       const hasIt = new Set(
         items.filter((a) => group.kategoriler.includes(a.Kategori) && a.AtananKisi).map((a) => a.AtananKisi)
@@ -218,6 +219,7 @@ export default function Ihtiyaclar() {
   }, [budgetTotalTRY, rates]);
 
   const faturaMap = useMemo(() => buildFaturaMap(faturalar), [faturalar]);
+  const assetById = useMemo(() => { const m = {}; items.forEach((a) => { m[a.ID] = a; }); return m; }, [items]);
 
   function toggleSelect(id) {
     setSelected((prev) => {
@@ -258,7 +260,7 @@ export default function Ihtiyaclar() {
         if (h === 'OdemeDurumu') return odemeDurumuLabel(row[h] || 'Odenmedi', lang);
         if (h === 'KargoTakipNo' && row[h]) return excelSafeText(row[h]);
         return row[h] ?? '';
-      }).concat(faturaLabel(faturaMap[row.FaturaID]) || ''))
+      }).concat((() => { const ni = needInvoice(row, assetById, faturaMap); return ni ? (faturaLabel(ni.fatura) || ni.id) : ''; })()))
     });
     downloadCsv(csv, timestampedFilename(t('nav_needs'), 'csv'));
   }
@@ -556,21 +558,31 @@ export default function Ihtiyaclar() {
                       {n.Fiyat ? `${n.Fiyat} ${n.ParaBirimi || ''}` : '—'}
                     </td>
                     <td style={{ whiteSpace: 'normal' }}>
-                      {n.FaturaID ? (
-                        <Link to="/faturalar" className="badge badge-accent" style={{ fontSize: 11, textDecoration: 'none' }} title={t('inv_linked_invoice')}>
-                          🧾 {faturaLabel(faturaMap[n.FaturaID]) || n.FaturaID}
-                        </Link>
-                      ) : (
-                        <span className="page-sub" style={{ fontSize: 11 }}>{t('inv_not_linked')}</span>
-                      )}
-                      {(n.Fiyat || n.FaturaID) && (
-                        <div style={{ marginTop: 4 }}>
-                          <span className={`badge ${odemeBadgeClass(n.OdemeDurumu || 'Odenmedi')}`} style={{ fontSize: 10 }}>
-                            {odemeDurumuLabel(n.OdemeDurumu || 'Odenmedi', lang)}
-                          </span>
-                          {n.OdemeTarihi && <span className="page-sub" style={{ fontSize: 10.5, marginLeft: 6 }}>{n.OdemeTarihi}</span>}
-                        </div>
-                      )}
+                      {(() => {
+                        // Satirin kendi faturasi YOKSA, karsilandigi cihaz bir faturaya bagliysa o fatura gecerlidir
+                        // (odeme durumu da o faturadan gelir; satirdaki eski deger bayat kalabilir).
+                        const ni = needInvoice(n, assetById, faturaMap);
+                        const st = ni && ni.fatura ? (ni.fatura.OdemeDurumu || 'Odenmedi') : (n.OdemeDurumu || 'Odenmedi');
+                        const dt = ni && ni.fatura ? ni.fatura.OdemeTarihi : n.OdemeTarihi;
+                        return (
+                          <>
+                            {ni ? (
+                              <Link to="/faturalar" className="badge badge-accent" style={{ fontSize: 11, textDecoration: 'none' }} title={t('inv_linked_invoice')}>
+                                🧾 {faturaLabel(ni.fatura) || ni.id}
+                              </Link>
+                            ) : (
+                              <span className="page-sub" style={{ fontSize: 11 }}>{t('inv_not_linked')}</span>
+                            )}
+                            {ni && ni.via === 'asset' && <div className="page-sub" style={{ fontSize: 10.5 }}>{t('needs_via_device')} {ni.assetId}</div>}
+                            {(n.Fiyat || ni) && (
+                              <div style={{ marginTop: 4 }}>
+                                <span className={`badge ${odemeBadgeClass(st)}`} style={{ fontSize: 10 }}>{odemeDurumuLabel(st, lang)}</span>
+                                {dt && <span className="page-sub" style={{ fontSize: 10.5, marginLeft: 6 }}>{dt}</span>}
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </td>
                     <td>
                       <span className={`badge ${statusClass(n.Durum)}`}>{tabLabel(n.Durum, t)}</span>

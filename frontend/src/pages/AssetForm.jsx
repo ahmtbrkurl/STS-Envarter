@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useLang, translateCategory, translateStatus } from '../i18n.jsx';
 
+import { isAssignable } from '../employeeScopes.js';
 const CURRENCIES = ['TRY', 'USD', 'EUR', 'RUB'];
 
 // Bu durumlardayken cihaz kimseye zimmetli sayilmaz - Atanan Kisi alani
@@ -223,7 +224,7 @@ export default function AssetForm({ asset, lists, employees, allItems, onClose, 
                 placeholder={t('needs_col_person')}
               />
               <datalist id="employee-list">
-                {employees.map((emp) => <option key={emp.AdSoyad} value={emp.AdSoyad} />)}
+                {employees.filter(isAssignable).map((emp) => <option key={emp.AdSoyad} value={emp.AdSoyad} />)}
               </datalist>
             </div>
           )}

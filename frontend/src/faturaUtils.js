@@ -87,6 +87,16 @@ export function faturaLabel(f) {
   return f.FaturaNo ? String(f.FaturaNo) : f.ID;
 }
 
+// Bir ihtiyac satirinin GECERLI faturasi: satirin kendi FaturaID'si, yoksa karsilandigi cihazin (BaglantiliVarlikID) FaturaID'si.
+// Doner: { fatura, via: 'need' | 'asset', assetId } veya null.
+export function needInvoice(need, assetById, faturaMap) {
+  if (!need) return null;
+  if (need.FaturaID) return { fatura: faturaMap[need.FaturaID] || null, id: need.FaturaID, via: 'need' };
+  const a = need.BaglantiliVarlikID && assetById ? assetById[need.BaglantiliVarlikID] : null;
+  if (a && a.FaturaID) return { fatura: faturaMap[a.FaturaID] || null, id: a.FaturaID, via: 'asset', assetId: a.ID };
+  return null;
+}
+
 // Bir ihtiyac/sarf satirinin gecerli belgeleri: bagli faturanin belgeleri +
 // satirin kendi ProformaLink'i (tekrarsiz).
 export function effectiveDocs(row, faturaMap) {

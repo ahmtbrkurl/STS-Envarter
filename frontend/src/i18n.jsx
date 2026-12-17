@@ -689,6 +689,7 @@ const DICT = {
   inv_kdv_word: { tr: 'KDV', ru: 'НДС', en: 'VAT' },
   detail_invoice_not_loaded: { tr: 'Bağlı fatura kaydı yüklenemedi; mükerrer fatura açılmaması için işlem durduruldu. Sayfayı yenileyip tekrar deneyin.', ru: 'Не удалось загрузить связанный счёт; операция остановлена, чтобы не создать дубликат. Обновите страницу.', en: 'Linked invoice record could not be loaded; stopped to avoid creating a duplicate. Refresh and retry.' },
   doc_invoice: { tr: 'Fatura', ru: 'Счёт', en: 'Invoice' },
+  needs_via_device: { tr: 'cihaz üzerinden:', ru: 'через устройство:', en: 'via device:' },
   inv_migrate_done: { tr: '{m} fatura kaydı oluşturuldu. Fatura no / tutar bilgilerini tamamlayın.', ru: 'Создано записей: {m}. Заполните номер и сумму.', en: '{m} invoice records created. Please complete invoice no. / amount.' },
   inv_kind_rows: { tr: 'Satırlar', ru: 'Строки', en: 'Lines' },
   inv_kind_assets: { tr: 'Cihazlar (Envanter)', ru: 'Устройства (инвентарь)', en: 'Devices (Inventory)' },

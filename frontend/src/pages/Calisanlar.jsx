@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { timestampedFilename, downloadCsv, excelSafeText, toAsciiChars, splitNameParts } from '../exportUtils.js';
 import { exportPrinterAddressBooks } from '../printerExport.js';
 
+import { isHeadcountPerson, isDirectoryPerson, validEmails } from '../employeeScopes.js';
 const PAGE_SIZE = 10;
 
 export default function Calisanlar() {
@@ -63,7 +64,7 @@ export default function Calisanlar() {
 
   useEffect(() => { setVisibleCount(PAGE_SIZE); }, [search, durumFilter, firmaFilter]);
   const visible = filtered.slice(0, visibleCount);
-  const missingComCount = employees.filter((e) => !e.ITMuaf && (e.AktifMi === 'Aktif' || e.AktifMi === 'Beklemede') && (!e.Firma || e.Firma === 'STS-Akkuyu') && !(e.Email && e.Email.toLowerCase().includes('@sts-org.com'))).length;
+  const missingComCount = employees.filter((e) => isHeadcountPerson(e) && !(e.Email && e.Email.toLowerCase().includes('@sts-org.com'))).length;
 
   function assetCountFor(name) {
     return inventory.filter((a) => a.AtananKisi === name).length;
@@ -77,25 +78,26 @@ export default function Calisanlar() {
   }
 
   // Outlook (Office 2024) icin "Kisi ice aktar" (Import Contacts) formatinda
-  // CSV - SADECE Aktif + STS-Akkuyu calisanlarini icerir. Bu liste surekli
+  // CSV - firma fark etmeksizin Aktif + gecerli e-postasi olan herkesi icerir (employeeScopes.isDirectoryPerson). Bu liste surekli
   // degistigi icin TEK SEFERLIK bir dosya degil, istediginiz zaman tekrar
   // calistirabileceginiz bir buton - her calistirdiginizda o anki guncel
   // listeyi verir, Outlook'a tekrar tekrar import edip eski kisi grubunu
   // guncelleyebilirsiniz.
   function exportOutlookContacts() {
-    const list = employees.filter((e) => e.AktifMi === 'Aktif' && (!e.Firma || e.Firma === 'STS-Akkuyu'));
+    // Rehber: Aktif olan HERKES (firma fark etmez), ama e-postasi olmayan Outlook kisisi ise yaramaz -> gecerli e-postasi olanlar.
+    const list = employees.filter((e) => isDirectoryPerson(e) && validEmails(e.Email).length > 0);
     const headers = ['Name', 'Last Name', 'Job Title', 'Department', 'Company', 'E-mail Address', 'E-mail 2 Address'];
     const rows = list.map((e) => {
       const { first, last } = splitNameParts(e.AdSoyad);
       // Bazi kisilerin birden fazla e-postasi (virgulle ayrilmis) oluyor -
       // ikisini de aliyoruz, Outlook'un kendi "E-mail 2 Address" alanina.
-      const emails = e.Email ? e.Email.split(',').map((x) => x.trim()).filter(Boolean) : [];
+      const emails = validEmails(e.Email);
       return [
         toAsciiChars(first),
         toAsciiChars(last).toUpperCase(),
         e.Unvan || '',
         e.Departman || '',
-        'STS-Akkuyu',
+        e.Firma || 'STS-Akkuyu',
         emails[0] || '',
         emails[1] || ''
       ];
@@ -104,7 +106,7 @@ export default function Calisanlar() {
     // Dosya ADINDA Kiril karakter olursa Windows/tarayici bazen dosyayi
     // "???" gibi bozuk bir isimle kaydediyor (goruldu) - bu yuzden dosya
     // ADI sade Latin harflerle kalsin.
-    downloadCsv(csv, 'STS-Akkuyu-Outlook-Kisiler.csv');
+    downloadCsv(csv, 'STS-Outlook-Kisiler.csv');
   }
 
   const [syncingForms, setSyncingForms] = useState(false);

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLang } from '../i18n.jsx';
 
+import { isAssignable } from '../employeeScopes.js';
 const LABELS = {
   titleSingle: { tr: 'BT VARLIK TESLIM / IADE / TRANSFER FORMU', ru: 'АКТ ПРИЕМА-ПЕРЕДАЧИ ИМУЩЕСТВА', en: 'IT ASSET DELIVERY / RETURN / TRANSFER FORM' },
   titleBulk: { tr: 'BT VARLIK TOPLU TESLIM FORMU', ru: 'АКТ ПРИЕМА-ПЕРЕДАЧИ IT-ИМУЩЕСТВА', en: 'IT ASSET BULK HANDOVER FORM' },
@@ -376,7 +377,7 @@ export default function TeslimFormu() {
               <label>{t('handover_new_user')}</label>
               <input list="tf-employee-list" value={yeniKullanici} onChange={(e) => setYeniKullanici(e.target.value)} />
               <datalist id="tf-employee-list">
-                {employees.map((emp) => <option key={emp.AdSoyad} value={emp.AdSoyad} />)}
+                {employees.filter(isAssignable).map((emp) => <option key={emp.AdSoyad} value={emp.AdSoyad} />)}
               </datalist>
             </div>
           </>

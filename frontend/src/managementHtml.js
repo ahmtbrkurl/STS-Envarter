@@ -98,20 +98,23 @@ export function buildReportData({ employees, inventory, needs, faturalar, sarf }
     p.pc = PC.reduce((x, c) => x + (cnt[c] || 0), 0);
     p.mon = cnt.Monitor || 0;
     // Eksik ekipman kapsami: uygulamadaki yonetim raporu / pano ile AYNI kural.
-    const scope = (p.durum === 'Aktif' || p.durum === 'Beklemede') && !p.muaf && (!p.firma || p.firma === 'STS-Akkuyu');
+    const scope = (p.durum === 'Aktif' || p.durum === 'Beklemede') && !p.muaf && (!p.firma || p.firma.indexOf('STS-Akkuyu') === 0);
     if (p.pc === 0 && (!scope || p.muafcat.includes('Bilgisayar'))) p.pc = -1;
     if (p.mon === 0 && (!scope || p.muafcat.includes('Monitor'))) p.mon = -1;
     p.loc = p.locs[0] || '';
     p.forms = p.frm.length;
     delete p.muafcat; delete p.muaf;
   });
+  const assetFid = {};
+  inventory.forEach((e) => { if (s(e.FaturaID)) assetFid[s(e.ID)] = s(e.FaturaID); });
   const needRows = needs.map((n) => {
-    const cur = s(n.ParaBirimi) || 'TRY', f = faturaById[s(n.FaturaID)];
+    // Satirin kendi faturasi yoksa karsilandigi cihazin faturasi gecerli.
+    const cur = s(n.ParaBirimi) || 'TRY', f = faturaById[s(n.FaturaID) || assetFid[s(n.BaglantiliVarlikID)] || ''];
     return {
       id: n.ID, who: s(n.PersonelAdi), dep: trPart(n.Departman) || 'Belirtilmemiş', cat: s(n.Kategori),
       item: [s(n.Marka), s(n.MalzemeAdi)].filter(Boolean).join(' ') || s(n.Aciklama), price: numv(n.Fiyat), cur,
       try: Math.round(numv(n.FiyatTRY) || (cur === 'TRY' ? numv(n.Fiyat) : 0)), st: s(n.Durum), plan: isoDate(n.PlanlananTarih), ord: isoDate(n.SiparisTarihi),
-      sup: s(n.Tedarikci), pri: s(n.Oncelik), pay: s(n.OdemeDurumu), cargo: s(n.KargoFirmasi), asset: s(n.BaglantiliVarlikID),
+      sup: s(n.Tedarikci), pri: s(n.Oncelik), pay: f ? (s(f.OdemeDurumu) || s(n.OdemeDurumu)) : s(n.OdemeDurumu), cargo: s(n.KargoFirmasi), asset: s(n.BaglantiliVarlikID),
       // Teklif Fiyat kaydi = proforma: belgesi proforma listesine gider, fatura/fatura no bos kalir.
       prof: links(n.ProformaLink).concat(f && isQuote(f) ? links(f.BelgeLink) : []), inv: f && !isQuote(f) ? links(f.BelgeLink) : [], invno: f && !isQuote(f) ? s(f.FaturaNo) : '', doc: []
     };

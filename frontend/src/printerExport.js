@@ -1,3 +1,4 @@
+import { isDirectoryPerson, validEmails } from './employeeScopes.js';
 // Yazici Adres Defteri export - Xerox C235 (.ucf) ve Kyocera ECOSYS
 // M8124cidn (.xml) formatlari. Mantik, kullanicinin daha once ayri bir
 // arac olarak kullandigi "Yazici Adres Defteri Araci"ndan BIREBIR
@@ -139,24 +140,14 @@ function downloadFile(filename, content, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-// employees: uygulamadaki tam calisan listesi. Sadece Aktif + STS-Akkuyu
-// (Outlook export'uyla ayni kural) ve gecerli e-postasi olanlar alinir.
+// employees: uygulamadaki tam calisan listesi. Aktif olan HERKES, firma fark etmez
+// (Outlook export'uyla ayni kural: employeeScopes.isDirectoryPerson) ve gecerli e-postasi olanlar alinir.
 // Iki dosya da AYRI AYRI, tek cagriyla indirilir.
 export function exportPrinterAddressBooks(employees) {
   const rows = employees
-    .filter((e) => e.AktifMi === 'Aktif' && (!e.Firma || e.Firma === 'STS-Akkuyu'))
+    .filter((e) => isDirectoryPerson(e))
     .map((e) => {
-      const emails = e.Email
-        ? e.Email.split(/[,;\n]+/).map((s) => s.trim()).filter((s) => s && /\S+@\S+\.\S+/.test(s))
-        : [];
-      const seen = new Set();
-      const uniqueEmails = emails.filter((em) => {
-        const k = em.toLowerCase();
-        if (seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      });
-      return { name: e.AdSoyad, emails: uniqueEmails };
+      return { name: e.AdSoyad, emails: validEmails(e.Email) };
     })
     .filter((r) => r.name && r.emails.length > 0)
     .sort((a, b) => a.name.localeCompare(b.name, 'tr', { sensitivity: 'base' }));
