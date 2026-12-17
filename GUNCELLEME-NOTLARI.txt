@@ -209,3 +209,5 @@ Degisen: local-server/helpers.js, server.js, apps-script/Code.gs, frontend: fatu
 - Cihaz atama onerileri (cihaz formu, teslim formu "yeni kullanici"): Pasif ve Iptal olanlar listelenmez (Envanter kisi filtresi ve toplu teslim hala hepsini gosterir).
 - Ayni filtre kosulu 12 yerde kopyaydi; artik hepsi frontend/src/employeeScopes.js'den okur.
 - Degisen: employeeScopes.js (yeni), printerExport.js, managementReport.js, managementHtml.js, accessResources.jsx, pages/Calisanlar, Ihtiyaclar, Raporlar, Dashboard, AssetForm, TeslimFormu
+
+v14: Outlook kisi listesi CSV - ilk sutun basligi BOM yuzunden eslenmiyordu (sadece soyad gorunuyordu). Ilk sutun bos 'Title', ad sutunu 'First Name' yapildi.

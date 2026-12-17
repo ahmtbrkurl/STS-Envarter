@@ -86,13 +86,16 @@ export default function Calisanlar() {
   function exportOutlookContacts() {
     // Rehber: Aktif olan HERKES (firma fark etmez), ama e-postasi olmayan Outlook kisisi ise yaramaz -> gecerli e-postasi olanlar.
     const list = employees.filter((e) => isDirectoryPerson(e) && validEmails(e.Email).length > 0);
-    const headers = ['Name', 'Last Name', 'Job Title', 'Department', 'Company', 'E-mail Address', 'E-mail 2 Address'];
+    // NOT: dosyanin basindaki UTF-8 BOM'u Outlook ilk basligin icine okuyor ("ï»¿Name") ve o sutunu eslemiyor;
+    // bu yuzden ilk sutun zararsiz bos bir 'Title' sutunu, ad alani da Outlook'un standart adi 'First Name'.
+    const headers = ['Title', 'First Name', 'Last Name', 'Job Title', 'Department', 'Company', 'E-mail Address', 'E-mail 2 Address'];
     const rows = list.map((e) => {
       const { first, last } = splitNameParts(e.AdSoyad);
       // Bazi kisilerin birden fazla e-postasi (virgulle ayrilmis) oluyor -
       // ikisini de aliyoruz, Outlook'un kendi "E-mail 2 Address" alanina.
       const emails = validEmails(e.Email);
       return [
+        '',
         toAsciiChars(first),
         toAsciiChars(last).toUpperCase(),
         e.Unvan || '',
