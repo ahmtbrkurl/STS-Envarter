@@ -49,7 +49,9 @@ export default function Envanter() {
     Promise.all([api.getInventory(), api.getLists(), api.getEmployees(), api.getFaturalar().catch(() => [])])
       .then(([inv, l, emp, fat]) => {
         setFaturalar(fat);
-        setItems(inv);
+        // Liste Google Sheet'teki satir sirasindan BAGIMSIZ olsun: Sheet'te siralama/filtre degisse de
+        // uygulamada hep ID'ye gore (IT-0001, IT-0002 ...) ayni sirada gorunur.
+        setItems([...inv].sort((x, y) => String(x.ID || '').localeCompare(String(y.ID || ''), 'en', { numeric: true })));
         setLists(l);
         setEmployees(emp);
       })
