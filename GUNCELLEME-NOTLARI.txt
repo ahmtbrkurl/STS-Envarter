@@ -213,3 +213,5 @@ Degisen: local-server/helpers.js, server.js, apps-script/Code.gs, frontend: fatu
 v14: Outlook kisi listesi CSV - ilk sutun basligi BOM yuzunden eslenmiyordu (sadece soyad gorunuyordu). Ilk sutun bos 'Title', ad sutunu 'First Name' yapildi.
 
 v14 (ek): Outlook CSV: Unvan/Departman/Firma Latin harfe cevrilir (ANSI bozulmasi), "File As"=Ad Soyad ile ada gore siralama, satirlar ada gore sirali.
+
+v15: Envanter yuklemesi yavasligi - enrichWithUsd TCMB kurlarini tek tek/sirayla cekiyor, bulunamayan tarihleri hatirlamiyor, zaman asimi yoktu. Simdi: benzersiz tarihler paralel, ayni tarih tek istek, bulunamayanlar 10 dk onbellek, 4 sn zaman asimi (local-server/rates.js). Local server yeniden baslatilmali.

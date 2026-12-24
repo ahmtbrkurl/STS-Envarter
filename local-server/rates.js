@@ -4,6 +4,11 @@
 
 const cache = new Map();
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 21600 saniye = 6 saat, Apps Script'teki ile ayni
+// Kur BULUNAMAYAN tarihler (TCMB o gun yayin yapmamis / erisilemiyor) da kisa sure hatirlanir;
+// yoksa her envanter yuklemesinde ayni tarih icin 8'er TCMB istegi tekrar tekrar atilirdi.
+const NEG_CACHE_TTL_MS = 10 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 4000; // TCMB yanit vermezse sayfa sonsuza dek beklemesin
+const inflight = new Map(); // ayni tarih icin ayni anda tek istek
 
 function pad2(n) { return String(n).padStart(2, '0'); }
 
@@ -13,7 +18,7 @@ async function fetchRatesForDate(tryDate) {
   const url = `https://www.tcmb.gov.tr/kurlar/${yyyymm}/${dd}.xml`;
 
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!res.ok) return null;
     const xml = await res.text();
     const rates = {};
@@ -39,21 +44,26 @@ async function getTcmbRates(dateStr) {
   if (!dateStr) return null;
   const cacheKey = 'tcmb_' + dateStr;
   const cached = cache.get(cacheKey);
-  if (cached && Date.now() - cached.time < CACHE_TTL_MS) return cached.rates;
+  if (cached && Date.now() - cached.time < (cached.rates ? CACHE_TTL_MS : NEG_CACHE_TTL_MS)) return cached.rates;
+  if (inflight.has(cacheKey)) return inflight.get(cacheKey);
 
-  const baseDate = new Date(dateStr);
-  if (isNaN(baseDate.getTime())) return null;
-
-  for (let i = 0; i < 8; i++) {
-    const tryDate = new Date(baseDate);
-    tryDate.setDate(baseDate.getDate() - i);
-    const rates = await fetchRatesForDate(tryDate);
-    if (rates) {
-      cache.set(cacheKey, { rates, time: Date.now() });
-      return rates;
+  const p = (async () => {
+    const baseDate = new Date(dateStr);
+    if (isNaN(baseDate.getTime())) { cache.set(cacheKey, { rates: null, time: Date.now() }); return null; }
+    for (let i = 0; i < 8; i++) {
+      const tryDate = new Date(baseDate);
+      tryDate.setDate(baseDate.getDate() - i);
+      const rates = await fetchRatesForDate(tryDate);
+      if (rates) {
+        cache.set(cacheKey, { rates, time: Date.now() });
+        return rates;
+      }
     }
-  }
-  return null;
+    cache.set(cacheKey, { rates: null, time: Date.now() });
+    return null;
+  })();
+  inflight.set(cacheKey, p);
+  try { return await p; } finally { inflight.delete(cacheKey); }
 }
 
 async function convertCurrency(amount, currency, dateStr, targetCur) {
@@ -81,6 +91,15 @@ async function convertCurrency(amount, currency, dateStr, targetCur) {
 // Envanter listesine, her varligin fiyatinin SATIN ALMA TARIHINDEKI resmi kurla
 // USD/TRY/RUB karsiligini ekler - Code.gs'deki enrichWithUsd_ ile ayni.
 async function enrichWithUsd(items) {
+  // Once benzersiz tarihlerin kurlarini PARALEL cek (ilk acilista onlarca ardisik TCMB istegi yerine),
+  // sonraki donusumler hep onbellekten gelir.
+  const dates = new Set();
+  for (const a of items) {
+    if (a.Fiyat && (a.ParaBirimi || 'TRY') !== 'TRY') dates.add(a.SatinAlmaTarihi || a.OlusturmaTarihi);
+    else if (a.Fiyat) dates.add(a.SatinAlmaTarihi || a.OlusturmaTarihi); // USD/RUB karsiligi icin de kur gerekir
+  }
+  dates.add(new Date().toISOString().slice(0, 10));
+  await Promise.all(Array.from(dates).filter(Boolean).map((d) => getTcmbRates(d)));
   for (const a of items) {
     if (a.Fiyat) {
       const dateStr = a.SatinAlmaTarihi || a.OlusturmaTarihi;
