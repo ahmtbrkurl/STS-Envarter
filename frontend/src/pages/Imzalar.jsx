@@ -17,7 +17,8 @@ export default function Imzalar() {
   const [f, setF] = useState({ nameLat: '', nameRu: '', title: '', phone: '', email: '' });
   const [company, setCompany] = useState(DEFAULT_COMPANY);
   const [msg, setMsg] = useState('');
-  const previewRef = useRef(null);
+  const frameRef = useRef(null);
+  const [frameH, setFrameH] = useState(260);
 
   useEffect(() => {
     api.getEmployees().then(setEmployees).catch((e) => setError(e.message)).finally(() => setLoading(false));
@@ -38,8 +39,14 @@ export default function Imzalar() {
   const set = (k) => (e) => { setF((p) => ({ ...p, [k]: e.target.value })); setMsg(''); };
   const setC = (k) => (e) => setCompany((p) => ({ ...p, [k]: e.target.value }));
 
+  function fitFrame() {
+    const d = frameRef.current && frameRef.current.contentDocument;
+    if (d && d.body) setFrameH(Math.max(200, d.body.scrollHeight + 8));
+  }
+
   function copy() {
-    const ok = previewRef.current && copySignatureRich(previewRef.current, html);
+    const d = frameRef.current && frameRef.current.contentDocument;
+    const ok = d && d.body && copySignatureRich(d.body, html);
     setMsg(ok ? t('sig_copied') : t('sig_copy_failed'));
   }
 
@@ -103,9 +110,14 @@ export default function Imzalar() {
       {selected && html && (
         <div className="card card-pad">
           <div className="section-title" style={{ marginTop: 0 }}>{t('sig_preview')}</div>
-          <div style={{ background: '#fff', border: '1px solid var(--border, #dfe5ea)', padding: 20, overflowX: 'auto' }}>
-            <div ref={previewRef} dangerouslySetInnerHTML={{ __html: html }} />
-          </div>
+          {/* Onizleme ayri bir cerceve (iframe) icinde: uygulamanin CSS'i imzayi bozmaz, gorunen = kopyalanan */}
+          <iframe
+            ref={frameRef}
+            title={t('sig_preview')}
+            srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:20px;background:#fff}</style></head><body>${html}</body></html>`}
+            onLoad={fitFrame}
+            style={{ width: '100%', height: frameH, border: '1px solid var(--border, #dfe5ea)', background: '#fff', display: 'block' }}
+          />
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 16 }}>
             <button className="btn btn-primary" onClick={copy}>📋 {t('sig_copy')}</button>
             <button className="btn btn-ghost" onClick={download}>⬇ {t('sig_download')}</button>

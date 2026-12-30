@@ -219,3 +219,5 @@ v15: Envanter yuklemesi yavasligi - enrichWithUsd TCMB kurlarini tek tek/sirayla
 v16: Envanter listesi ID siralamasina sabitlendi (Sheet satir sirasindan bagimsiz).
 
 v17: E-posta imzasi olusturucu: yeni sayfa "E-posta Imzasi" (/imzalar) - calisan sec, alanlari duzenle, "Imzayi kopyala" (Outlook Web icin zengin HTML) veya kisiye gonderilecek tek dosyalik HTML indir. Calisan detay sayfasina kisayol dugmesi. Sablon: STS-Web-Imzasi.html.
+
+v18: E-posta imzasi kopyala/yapistir duzeltmesi: logo ayri satir (Word tabanli Outlook display:block uygulamaz), her metin parcasi kendi font/renk/boyut stilini tasir, onizleme ayri cerceve icinde (uygulama CSS karismaz), kopyalama tarayicinin kendi secili-alan kopyasi (stiller satir ici), telefon +90 (5XX) XXX-XX-XX bicimine, unvan "TR / RU" bosluksuz yazilsa da duzgun.
