@@ -4,6 +4,7 @@ import { api } from '../api';
 import { useLang } from '../i18n.jsx';
 import { isDirectoryPerson } from '../employeeScopes.js';
 import { DEFAULT_COMPANY, signatureDefaults, buildSignatureHtml, buildSignaturePage } from '../signature.js';
+import { buildSignatureDocx } from '../signatureDocx.js';
 import { toAsciiChars } from '../exportUtils.js';
 
 export default function Imzalar() {
@@ -65,12 +66,30 @@ export default function Imzalar() {
     setMsg(ok ? t('sig_copied') : t('sig_copy_failed'));
   }
 
+  const fileSlug = () => toAsciiChars(f.nameLat).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'calisan';
+
+  async function downloadDocx() {
+    try {
+      const blob = await buildSignatureDocx(f, company);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'STS-E-posta-Imzasi-' + fileSlug() + '.docx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setMsg(t('sig_docx_failed') + ': ' + e.message);
+    }
+  }
+
   function download() {
     const blob = new Blob([page], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'STS-Imza-' + (toAsciiChars(f.nameLat).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'calisan') + '.html';
+    a.download = 'STS-Imza-' + fileSlug() + '.html';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -133,15 +152,25 @@ export default function Imzalar() {
             style={{ width: '100%', height: frameH, border: '1px solid var(--border, #dfe5ea)', background: '#fff', display: 'block' }}
           />
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 16 }}>
-            <button className="btn btn-primary" onClick={copy}>📋 {t('sig_copy')}</button>
+            <button className="btn btn-primary" onClick={downloadDocx}>📄 {t('sig_docx')}</button>
+            <button className="btn btn-ghost" onClick={copy}>📋 {t('sig_copy')}</button>
             <button className="btn btn-ghost" onClick={download}>⬇ {t('sig_download')}</button>
             {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>{msg}</span>}
           </div>
-          <ol style={{ margin: '16px 0 0', paddingLeft: 20, fontSize: 13, lineHeight: 1.7 }}>
-            <li>{t('sig_step1')}</li>
-            <li>{t('sig_step2')}</li>
-            <li>{t('sig_step3')}</li>
-          </ol>
+          <div style={{ marginTop: 16, fontSize: 13, lineHeight: 1.7 }}>
+            <div style={{ fontWeight: 700 }}>{t('sig_desktop_title')}</div>
+            <ol style={{ margin: '4px 0 12px', paddingLeft: 20 }}>
+              <li>{t('sig_d1')}</li>
+              <li>{t('sig_d2')}</li>
+              <li>{t('sig_d3')}</li>
+            </ol>
+            <div style={{ fontWeight: 700 }}>{t('sig_web_title')}</div>
+            <ol style={{ margin: '4px 0 0', paddingLeft: 20 }}>
+              <li>{t('sig_step1')}</li>
+              <li>{t('sig_step2')}</li>
+              <li>{t('sig_step3')}</li>
+            </ol>
+          </div>
         </div>
       )}
     </div>
