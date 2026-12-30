@@ -147,6 +147,9 @@ export default function CalisanDetay() {
           <label htmlFor="handover-camera-input" className="btn btn-ghost" style={{ cursor: uploadingForm ? 'default' : 'pointer' }}>
             {uploadingForm ? '...' : `📷 ${t('handover_take_photo')}`}
           </label>
+          <button className="btn btn-ghost" onClick={() => navigate(`/imzalar?p=${encodeURIComponent(employee.AdSoyad)}`)}>
+            ✉️ {t('sig_btn')}
+          </button>
           <button className="btn btn-primary" onClick={() => setShowEdit(true)}>{t('employees_edit')}</button>
         </div>
       </div>

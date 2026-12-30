@@ -34,6 +34,7 @@ export default function Sidebar() {
     { to: '/sarf-malzemeleri', label: t('nav_sarf'), icon: '🖨️' },
     { to: '/raporlar', label: t('nav_reports'), icon: '📊' },
     { to: '/teslim-formu', label: t('nav_handover'), icon: '📄' },
+    { to: '/imzalar', label: t('nav_signature'), icon: '✉️' },
     { to: '/gunluk', label: t('nav_logs'), icon: '🗒' },
     { to: '/yedekleme', label: t('nav_backup'), icon: '💾' },
     { to: '/ayarlar', label: t('nav_settings'), icon: '⚙' }

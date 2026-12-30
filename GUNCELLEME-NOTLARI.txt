@@ -217,3 +217,5 @@ v14 (ek): Outlook CSV: Unvan/Departman/Firma Latin harfe cevrilir (ANSI bozulmas
 v15: Envanter yuklemesi yavasligi - enrichWithUsd TCMB kurlarini tek tek/sirayla cekiyor, bulunamayan tarihleri hatirlamiyor, zaman asimi yoktu. Simdi: benzersiz tarihler paralel, ayni tarih tek istek, bulunamayanlar 10 dk onbellek, 4 sn zaman asimi (local-server/rates.js). Local server yeniden baslatilmali.
 
 v16: Envanter listesi ID siralamasina sabitlendi (Sheet satir sirasindan bagimsiz).
+
+v17: E-posta imzasi olusturucu: yeni sayfa "E-posta Imzasi" (/imzalar) - calisan sec, alanlari duzenle, "Imzayi kopyala" (Outlook Web icin zengin HTML) veya kisiye gonderilecek tek dosyalik HTML indir. Calisan detay sayfasina kisayol dugmesi. Sablon: STS-Web-Imzasi.html.

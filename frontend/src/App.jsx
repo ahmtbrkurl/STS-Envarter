@@ -15,6 +15,7 @@ import Raporlar from './pages/Raporlar.jsx';
 import Ihtiyaclar from './pages/Ihtiyaclar.jsx';
 import MalzemeGirisCikis from './pages/MalzemeGirisCikis.jsx';
 import CalisanDetay from './pages/CalisanDetay.jsx';
+import Imzalar from './pages/Imzalar.jsx';
 import Sayim from './pages/Sayim.jsx';
 import Yedekleme from './pages/Yedekleme.jsx';
 import SarfMalzemeleri from './pages/SarfMalzemeleri.jsx';
@@ -71,6 +72,7 @@ export default function App() {
       <Route path="/envanter/:id" element={<Protected><AssetDetail /></Protected>} />
       <Route path="/calisanlar" element={<Protected><Calisanlar /></Protected>} />
       <Route path="/calisanlar/:name" element={<Protected><CalisanDetay /></Protected>} />
+      <Route path="/imzalar" element={<Protected><Imzalar /></Protected>} />
       <Route path="/hareketler" element={<Protected><Hareketler /></Protected>} />
       <Route path="/teslim-formu" element={<Protected><TeslimFormu /></Protected>} />
       <Route path="/raporlar" element={<Protected><Raporlar /></Protected>} />
