@@ -66,12 +66,11 @@ export function signatureDefaults(emp) {
 const telHref = (p) => 'tel:' + String(p).replace(/[^\d+]/g, '');
 
 // Unvan "TR / RU" ise sablondaki gibi yalnizca Turkce kisim kalin
-function titleHtml(t, st) {
+function titleHtml(t) {
   const v = String(t || '').trim();
   if (!v) return '';
   const m = v.match(/^(.*?)\s*\/\s*(.+)$/);
-  if (!m) return `<span style="${st}"><b>${esc(v)}</b></span><br>`;
-  return `<span style="${st}"><b>${esc(m[1])}</b> / ${esc(m[2])}</span><br>`;
+  return m ? `<b>${esc(m[1])}</b> / ${esc(m[2])}<br>` : `<b>${esc(v)}</b><br>`;
 }
 
 // Telefonu "+90 (5XX) XXX-XX-XX" bicimine getirir (yalnizca net Turkiye numaralarinda); digerlerine dokunmaz.
@@ -88,21 +87,16 @@ export function formatPhone(raw) {
 
 // Outlook'a yapistirilacak imza HTML'i (sablonla birebir ayni yapi ve stiller).
 export function buildSignatureHtml(f, company = DEFAULT_COMPANY) {
-  // Word tabanli istemciler (masaustu Outlook) td/div stillerini ve display:block'u her zaman uygulamaz:
-  // bu yuzden her metin parcasi kendi font/renk/boyut stilini tasir, logo ayri bir satirda durur.
-  const FF = 'font-family:Calibri,Arial,sans-serif;';
-  const big = `${FF}font-size:10.5pt;line-height:1.35;color:#10263d;`;
-  const small = `${FF}font-size:9pt;line-height:1.35;color:#5a6b7a;`;
-  const sep = (st) => `<span style="${st}"><span style="color:#e64b12"><b>&nbsp;&nbsp;|&nbsp;&nbsp;</b></span></span>`;
-  const link = (href, text, st) => `<a href="${esc(href)}" style="${st}text-decoration:none"><span style="${st}text-decoration:none">${esc(text)}</span></a>`;
-  const nameRu = f.nameRu ? `<span style="${FF}font-size:11pt;color:#5a6b7a">&nbsp;&nbsp;/&nbsp;&nbsp;${esc(f.nameRu)}</span>` : '';
-  const contact = [f.phone ? link(telHref(f.phone), f.phone, big) : '', f.email ? link('mailto:' + f.email, f.email, big) : ''].filter(Boolean).join(sep(big));
+  const sep = '<span style="color:#e64b12"><b>&nbsp;&nbsp;|&nbsp;&nbsp;</b></span>';
+  const link = (href, text, pt) => `<a href="${esc(href)}" style="font-family:Calibri,Arial,sans-serif;font-size:${pt}pt;color:#10263d;text-decoration:none"><span style="color:#10263d;text-decoration:none">${esc(text)}</span></a>`;
+  const nameRu = f.nameRu ? `<span style="font-size:11pt;color:#5a6b7a">&nbsp;&nbsp;/&nbsp;&nbsp;${esc(f.nameRu)}</span>` : '';
+  const contact = [f.phone ? link(telHref(f.phone), f.phone, 10.5) : '', f.email ? link('mailto:' + f.email, f.email, 10.5) : ''].filter(Boolean).join(sep);
   const c = company;
-  return `<div style="${FF}font-size:11pt;color:#10263d;margin:0 0 8px 0"><span style="${FF}font-size:11pt;color:#10263d">Saygılarımla / С уважением,</span></div>
+  const compPhone = `<a href="${esc(telHref(c.phone))}" style="font-family:Calibri,Arial,sans-serif;font-size:9pt;color:#5a6b7a;text-decoration:none"><span style="color:#5a6b7a;text-decoration:none">${esc(c.phone)}</span></a>`;
+  return `<div style="font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#10263d;margin:0 0 8px 0">Saygılarımla / С уважением,</div>
 <table cellpadding="0" cellspacing="0" border="0" width="480" style="width:480px;border-collapse:collapse"><tbody>
-<tr><td style="${big}padding:0 0 9px 0"><span style="${FF}font-size:14pt;color:#10263d"><b>${esc(f.nameLat)}</b></span>${nameRu}<br>${titleHtml(f.title, big)}${contact}</td></tr>
-<tr><td style="padding:10px 0 6px 0;border-top:2px solid #e64b12"><img src="${SIGNATURE_LOGO}" width="140" height="34" alt="STS" border="0" hspace="0" vspace="0" style="width:140px;height:34px;border:0;margin:0"></td></tr>
-<tr><td style="${small}padding:0"><span style="${small}"><b style="color:#10263d">${esc(c.name)}</b><br>${esc(c.line1)}<br>${esc(c.line2)}<br>Tel. / Тел.: ${link(telHref(c.phone), c.phone, small)}</span>${sep(small)}<span style="${small}">${esc(c.tax)}</span></td></tr>
+<tr><td style="font-family:Calibri,Arial,sans-serif;padding:0 0 9px 0;font-size:10.5pt;line-height:1.35;color:#10263d"><span style="font-size:14pt;color:#10263d"><b>${esc(f.nameLat)}</b></span>${nameRu}<br>${titleHtml(f.title)}${contact}</td></tr>
+<tr><td style="font-family:Calibri,Arial,sans-serif;padding:10px 0 0 0;border-top:2px solid #e64b12;font-size:9pt;line-height:1.35;color:#5a6b7a"><img src="${SIGNATURE_LOGO}" width="140" height="34" alt="STS" style="width:140px;height:34px;display:block;border:0;margin:0 0 6px 0"><b style="color:#10263d">${esc(c.name)}</b><br>${esc(c.line1)}<br>${esc(c.line2)}<br>Tel. / Тел.: ${compPhone}${sep}${esc(c.tax)}</td></tr>
 </tbody></table>`;
 }
 
@@ -117,29 +111,7 @@ body{margin:0;font:17px/1.5 Calibri,Arial,sans-serif;color:#10263d;background:#e
 <ol><li>“İmzayı kopyala” düğmesine basın.</li><li>Outlook Web’de E-posta imzası kutusuna tıklayın, Ctrl+A ve Delete ile eskisini silin.</li><li>Ctrl+V ile yapıştırın, “Oluşturduğum yeni iletilere imzamı otomatik olarak ekle” kutusunu işaretleyip Kaydet’e basın.</li></ol>
 </main><script>
 var K=document.getElementById('kap'),D=document.getElementById('d');
-document.getElementById('k').onclick=function(){var ok=false;var r=document.createRange();r.selectNodeContents(K);var s=getSelection();s.removeAllRanges();s.addRange(r);try{ok=document.execCommand('copy')}catch(x){}
-if(ok){D.textContent='Kopyalandı. Outlook Web’e yapıştırabilirsiniz.'}else{D.textContent='İmza seçildi, Ctrl+C ile kopyalayın.'}};
+document.getElementById('k').onclick=function(){var ok=false,f=function(e){e.clipboardData.setData('text/html',K.innerHTML);e.clipboardData.setData('text/plain',K.innerText);e.preventDefault();ok=true};document.addEventListener('copy',f);try{document.execCommand('copy')}catch(x){}document.removeEventListener('copy',f);
+if(ok){D.textContent='Kopyalandı. Outlook Web’e yapıştırabilirsiniz.'}else{var r=document.createRange();r.selectNodeContents(K);var s=getSelection();s.removeAllRanges();s.addRange(r);D.textContent='İmza seçildi, Ctrl+C ile kopyalayın.'}};
 </script></body></html>`;
-}
-
-// Panoya kopyalar. node: imzayi iceren eleman (iframe icinde olabilir). Once tarayicinin KENDI kopyalamasi
-// (secili alan - Ctrl+C ile ayni, stiller satir ici gelir); olmazsa ham HTML'i panoya yazar.
-export function copySignatureRich(node, html) {
-  const doc = node.ownerDocument;
-  const win = doc.defaultView;
-  try { win.focus(); } catch { /* sessizce gec */ }
-  const sel = win.getSelection();
-  const range = doc.createRange();
-  range.selectNodeContents(node);
-  sel.removeAllRanges();
-  sel.addRange(range);
-  let ok = false;
-  try { ok = doc.execCommand('copy'); } catch { ok = false; }
-  if (!ok) {
-    const handler = (e) => { e.clipboardData.setData('text/html', html); e.clipboardData.setData('text/plain', node.innerText); e.preventDefault(); ok = true; };
-    doc.addEventListener('copy', handler);
-    try { doc.execCommand('copy'); } catch { /* sessizce gec */ }
-    doc.removeEventListener('copy', handler);
-  }
-  return ok;
 }

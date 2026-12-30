@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLang } from '../i18n.jsx';
 import { isDirectoryPerson } from '../employeeScopes.js';
-import { DEFAULT_COMPANY, signatureDefaults, buildSignatureHtml, buildSignaturePage, copySignatureRich } from '../signature.js';
+import { DEFAULT_COMPANY, signatureDefaults, buildSignatureHtml, buildSignaturePage } from '../signature.js';
 import { toAsciiChars } from '../exportUtils.js';
 
 export default function Imzalar() {
@@ -36,6 +36,7 @@ export default function Imzalar() {
   }, [selected, employees]);
 
   const html = useMemo(() => (f.nameLat ? buildSignatureHtml(f, company) : ''), [f, company]);
+  const page = useMemo(() => (f.nameLat ? buildSignaturePage(f, company) : ''), [f, company]);
   const set = (k) => (e) => { setF((p) => ({ ...p, [k]: e.target.value })); setMsg(''); };
   const setC = (k) => (e) => setCompany((p) => ({ ...p, [k]: e.target.value }));
 
@@ -44,14 +45,27 @@ export default function Imzalar() {
     if (d && d.body) setFrameH(Math.max(200, d.body.scrollHeight + 8));
   }
 
+  // Kopyalama sablondaki (STS-Web-Imzasi.html) ile AYNI yontemle yapilir: 'copy' olayinda panoya #kap'in
+  // innerHTML'i text/html, innerText'i text/plain olarak yazilir. Boylece Outlook'a giden icerik sablonla birebir ayni olur.
   function copy() {
     const d = frameRef.current && frameRef.current.contentDocument;
-    const ok = d && d.body && copySignatureRich(d.body, html);
+    const K = d && d.getElementById('kap');
+    if (!K) { setMsg(t('sig_copy_failed')); return; }
+    let ok = false;
+    const handler = (e) => { e.clipboardData.setData('text/html', K.innerHTML); e.clipboardData.setData('text/plain', K.innerText); e.preventDefault(); ok = true; };
+    const ta = document.createElement('textarea'); // secili bir sey olmazsa 'copy' olayi tetiklenmeyebilir
+    ta.value = ' ';
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    document.addEventListener('copy', handler);
+    try { document.execCommand('copy'); } catch { /* sessizce gec */ }
+    document.removeEventListener('copy', handler);
+    ta.remove();
     setMsg(ok ? t('sig_copied') : t('sig_copy_failed'));
   }
 
   function download() {
-    const page = buildSignaturePage(f, company);
     const blob = new Blob([page], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -114,7 +128,7 @@ export default function Imzalar() {
           <iframe
             ref={frameRef}
             title={t('sig_preview')}
-            srcDoc={`<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:20px;background:#fff}</style></head><body>${html}</body></html>`}
+            srcDoc={page.replace('</head>', '<style>h1,ol,#k,#d{display:none}main{margin:0;max-width:none;padding:12px 16px}body{background:#fff}</style></head>')}
             onLoad={fitFrame}
             style={{ width: '100%', height: frameH, border: '1px solid var(--border, #dfe5ea)', background: '#fff', display: 'block' }}
           />
