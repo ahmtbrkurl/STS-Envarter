@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { api } from '../api';
 import { useLang } from '../i18n.jsx';
 import { isDirectoryPerson } from '../employeeScopes.js';
-import { DEFAULT_COMPANY, signatureDefaults, buildSignatureHtml, buildSignaturePage } from '../signature.js';
+import { DEFAULT_COMPANY, signatureDefaults, buildSignatureHtml, buildSignaturePage, buildSignatureWordHtml, buildSignatureText } from '../signature.js';
 import { buildSignatureDocx } from '../signatureDocx.js';
 import { toAsciiChars } from '../exportUtils.js';
 
@@ -46,14 +46,13 @@ export default function Imzalar() {
     if (d && d.body) setFrameH(Math.max(200, d.body.scrollHeight + 8));
   }
 
-  // Kopyalama sablondaki (STS-Web-Imzasi.html) ile AYNI yontemle yapilir: 'copy' olayinda panoya #kap'in
-  // innerHTML'i text/html, innerText'i text/plain olarak yazilir. Boylece Outlook'a giden icerik sablonla birebir ayni olur.
+  // Panoya Word/masaustu Outlook'a uygun HTML yazilir (her satir ayri paragraf, her parca kendi font/boyut/renk stilinde).
   function copy() {
-    const d = frameRef.current && frameRef.current.contentDocument;
-    const K = d && d.getElementById('kap');
-    if (!K) { setMsg(t('sig_copy_failed')); return; }
+    if (!f.nameLat) { setMsg(t('sig_copy_failed')); return; }
+    const html = '<html><body><!--StartFragment-->' + buildSignatureWordHtml(f, company) + '<!--EndFragment--></body></html>';
+    const text = buildSignatureText(f, company);
     let ok = false;
-    const handler = (e) => { e.clipboardData.setData('text/html', K.innerHTML); e.clipboardData.setData('text/plain', K.innerText); e.preventDefault(); ok = true; };
+    const handler = (e) => { e.clipboardData.setData('text/html', html); e.clipboardData.setData('text/plain', text); e.preventDefault(); ok = true; };
     const ta = document.createElement('textarea'); // secili bir sey olmazsa 'copy' olayi tetiklenmeyebilir
     ta.value = ' ';
     ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
@@ -152,8 +151,8 @@ export default function Imzalar() {
             style={{ width: '100%', height: frameH, border: '1px solid var(--border, #dfe5ea)', background: '#fff', display: 'block' }}
           />
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 16 }}>
-            <button className="btn btn-primary" onClick={downloadDocx}>📄 {t('sig_docx')}</button>
-            <button className="btn btn-ghost" onClick={copy}>📋 {t('sig_copy')}</button>
+            <button className="btn btn-primary" onClick={copy}>📋 {t('sig_copy')}</button>
+            <button className="btn btn-ghost" onClick={downloadDocx}>📄 {t('sig_docx')}</button>
             <button className="btn btn-ghost" onClick={download}>⬇ {t('sig_download')}</button>
             {msg && <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--accent)' }}>{msg}</span>}
           </div>

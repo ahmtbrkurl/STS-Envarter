@@ -115,3 +115,55 @@ document.getElementById('k').onclick=function(){var ok=false,f=function(e){e.cli
 if(ok){D.textContent='Kopyalandı. Outlook Web’e yapıştırabilirsiniz.'}else{var r=document.createRange();r.selectNodeContents(K);var s=getSelection();s.removeAllRanges();s.addRange(r);D.textContent='İmza seçildi, Ctrl+C ile kopyalayın.'}};
 </script></body></html>`;
 }
+
+// ---- Masaustu Outlook / Word'e yapistirmak icin HTML (panoya kopyalanir) ----
+// Word, tarayici HTML'indeki miras alinan font/boyut/renk ve display:block'u uygulamaz. Bu yuzden burada her satir
+// ayri <p>, her metin parcasi kendi Calibri/boyut/renk stilini tasir, logo kendi paragrafindadir (Word'un kendi
+// urettigi imza duzenine yakin: bkz. STS-E-posta-Imzasi-2.docx).
+const W = 'font-family:Calibri,sans-serif;mso-ascii-font-family:Calibri;mso-hansi-font-family:Calibri;mso-bidi-font-family:Calibri';
+const wspan = (txt, pt, color, bold) => `<span style="${W};font-size:${pt}pt;color:${color};${bold ? 'font-weight:bold;' : ''}text-decoration:none;text-underline:none">${txt}</span>`;
+const wp = (inner, after = 0) => `<p class="MsoNormal" style="margin:0cm 0cm ${after}pt 0cm;line-height:normal">${inner}</p>`;
+
+export function buildSignatureWordHtml(f, company = DEFAULT_COMPANY) {
+  const NAVY = '#10263D', GRAY = '#5A6B7A', ORG = '#E64B12';
+  const sep = wspan('&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;', 10.5, ORG, true);
+  const sepS = wspan('&nbsp;&nbsp;&nbsp;|&nbsp;&nbsp;&nbsp;', 9, ORG, true);
+  const lnk = (href, txt, pt, color) => `<a href="${esc(href)}" style="text-decoration:none;text-underline:none">${wspan(esc(txt), pt, color)}</a>`;
+  const c = company;
+
+  let nameLine = wspan(esc(f.nameLat), 14, NAVY, true);
+  if (f.nameRu) nameLine += wspan(`&nbsp;&nbsp;/&nbsp;&nbsp;${esc(f.nameRu)}`, 11, GRAY);
+
+  let title = '';
+  const tv = String(f.title || '').trim();
+  if (tv) {
+    const m = tv.match(/^(.*?)\s*\/\s*(.+)$/);
+    title = m ? wspan(esc(m[1]), 10.5, NAVY, true) + wspan(` / ${esc(m[2])}`, 10.5, NAVY) : wspan(esc(tv), 10.5, NAVY, true);
+  }
+  const contact = [f.phone ? lnk(telHref(f.phone), f.phone, 10.5, NAVY) : '', f.email ? lnk('mailto:' + f.email, f.email, 10.5, NAVY) : ''].filter(Boolean).join(sep);
+
+  const top = wp(nameLine) + (title ? wp(title) : '') + (contact ? wp(contact) : '');
+  const bottom =
+    wp(`<img src="${SIGNATURE_LOGO}" width="140" height="34" alt="STS" style="width:140px;height:34px;border:0">`, 4) +
+    wp(wspan(esc(c.name), 9, NAVY, true)) +
+    wp(wspan(esc(c.line1), 9, GRAY)) +
+    wp(wspan(esc(c.line2), 9, GRAY)) +
+    wp(wspan('Tel. / Тел.: ', 9, GRAY) + lnk(telHref(c.phone), c.phone, 9, GRAY) + sepS + wspan(esc(c.tax), 9, GRAY));
+
+  return `<p class="MsoNormal" style="margin:0cm 0cm 7pt 0cm;line-height:normal">${wspan('Saygılarımla / С уважением,', 10.5, NAVY)}</p>` +
+    `<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0" width="467" style="width:350pt;border-collapse:collapse;mso-table-lspace:0;mso-table-rspace:0"><tbody>` +
+    `<tr><td width="467" valign="top" style="width:350pt;padding:0cm 0cm 6pt 0cm">${top}</td></tr>` +
+    `<tr><td width="467" valign="top" style="width:350pt;padding:7pt 0cm 0cm 0cm;border:none;border-top:solid ${ORG} 1.5pt">${bottom}</td></tr>` +
+    `</tbody></table>`;
+}
+
+export function buildSignatureText(f, company = DEFAULT_COMPANY) {
+  const c = company;
+  return [
+    'Saygılarımla / С уважением,',
+    f.nameLat + (f.nameRu ? '  /  ' + f.nameRu : ''),
+    String(f.title || '').trim(),
+    [f.phone, f.email].filter(Boolean).join('   |   '),
+    '', c.name, c.line1, c.line2, 'Tel. / Тел.: ' + c.phone + '   |   ' + c.tax
+  ].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
+}
